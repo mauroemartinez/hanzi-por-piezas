@@ -1118,7 +1118,7 @@ function viewAjustes() {
     const n = ITEMS.filter(it => it.band <= lvl && unseen(it)).length;
     if (!n) { startMsg.append(h('span', { class: 'muted small', text: 'Esas etapas ya están completas.' })); return; }
     startMsg.append(
-      h('span', { class: 'small', text: 'Se marcan ' + fmt(n) + ' ítems como sabidos y vuelven a repaso de a poco.' }),
+      h('span', { class: 'small', text: (n === 1 ? 'Se marca 1 ítem como sabido y vuelve' : 'Se marcan ' + fmt(n) + ' ítems como sabidos y vuelven') + ' a repaso de a poco.' }),
       h('button', { class: 'btn btn-chip', type: 'button', text: 'Marcar ' + fmt(n), onclick: () => {
         const now = Date.now();
         let k = 0;
@@ -1126,7 +1126,7 @@ function viewAjustes() {
           if (it.band <= lvl && unseen(it)) { setCard(it.h, [60, 5, dayStart(now) + (21 + (k % 70)) * DAY, now, 1, 0]); k++; }
         }
         saveNow();
-        startMsg.replaceChildren(h('span', { class: 'status', text: 'Listo: ' + fmt(k) + ' ítems marcados.' }));
+        startMsg.replaceChildren(h('span', { class: 'status', text: 'Listo: ' + fmt(k) + plural(k, ' ítem marcado.', ' ítems marcados.') }));
         start.value = '0';
       } }));
   });
@@ -1151,7 +1151,7 @@ function viewAjustes() {
       if (!cards[k] || r[3] > cards[k][3]) { setCard(k, r.slice(0, 6)); n++; }
     }
     saveNow();
-    ioMsg.textContent = n ? 'Se importaron ' + fmt(n) + ' fichas.' : 'No había nada más nuevo que lo que ya tenés.';
+    ioMsg.textContent = n ? (n === 1 ? 'Se importó 1 ficha.' : 'Se importaron ' + fmt(n) + ' fichas.') : 'No había nada más nuevo que lo que ya tenés.';
   } });
 
   // reinicio
