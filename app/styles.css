@@ -204,9 +204,20 @@ button.cell:hover { border-color: var(--accent); }
 .bar-fill { display: block; height: 100%; border-radius: 999px; background: var(--accent); min-width: 0; }
 .band-num { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: .88rem; white-space: nowrap; }
 .foot-note { color: var(--ink-2); font-size: .85rem; }
+/* repasos de los próximos días: siete números, sin gráfico */
+.week { align-self: stretch; width: 100%; border-collapse: collapse; table-layout: fixed; }
+.week caption { text-align: left; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; border-top: 1px solid var(--line); padding: 12px 0 6px; }
+.week th { font-weight: 500; font-size: .78rem; color: var(--ink-2); text-align: center; padding: 0; }
+.week td { font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; line-height: 1.3; text-align: center; padding: 0; font-variant-numeric: tabular-nums; }
+.week td.zero { color: var(--ink-2); font-weight: 500; }
 
 /* ---------- ficha de estudio ---------- */
 .session-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.session-top { display: flex; flex-direction: column; gap: 6px; }
+.session-top .step { margin-left: auto; text-align: right; min-width: 0; }
+.session-top .bar { height: 4px; }
+.undo { min-width: 40px; min-height: 40px; padding: 8px; }
+.undo-label { display: none; }
 .step { color: var(--ink-2); font-size: .92rem; font-variant-numeric: tabular-nums; }
 .dots { display: flex; gap: 5px; }
 .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
@@ -262,7 +273,10 @@ main > .session-foot, main > .grades { position: sticky; bottom: 0; z-index: 5; 
 .front .senses li { padding-left: 0; }
 .front .senses li::before { display: none; }
 .grades { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.grade { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); cursor: pointer; min-height: 58px; }
+.grade { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); cursor: pointer; min-height: 58px; }
+/* atajos de teclado: solo donde hay teclado y mouse */
+.kbd { display: none; font: 600 .68rem/1 var(--font-ui); letter-spacing: .02em; padding: 3px 5px; border-radius: 5px; border: 1px solid currentColor; opacity: .6; }
+.grade .kbd { position: absolute; top: 5px; right: 6px; color: var(--ink-2); }
 .grade b { font-weight: 600; font-size: .95rem; }
 .grade span { font-size: .78rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .grade.g1 b { color: var(--again); } .grade.g2 b { color: var(--hard); } .grade.g3 b { color: var(--good); } .grade.g4 b { color: var(--easy); }
@@ -323,6 +337,12 @@ dialog.sheet::backdrop { background: var(--scrim); }
   .row { grid-template-columns: 2.4rem auto minmax(0, 1fr) 10px; }
   .row .badge { display: none; }
   .grade b { font-size: .86rem; }
+}
+@media (min-width: 480px) {
+  .undo-label { display: inline; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .kbd { display: inline-block; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .bar-fill { transition: width .4s ease; }

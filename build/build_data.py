@@ -4,7 +4,7 @@
 Salida:
   <out>/data.js          currículo ordenado: ninguna palabra antes que sus
                          caracteres, ningún carácter antes que sus piezas
-  <out>/es.js            glosas en español (parciales)
+  <out>/es.js            español (parcial): glosas y pistas de etimología
   <out>/strokes/NNN.js   trazos (formato Hanzi Writer) agrupados de a 32
                          caracteres, en el mismo orden del currículo
 
@@ -13,7 +13,8 @@ Uso (desde la raíz del proyecto):
       --hsk sources/hsk/complete.min.json \
       --dict sources/mmah-dict/dictionary.txt \
       --graphics sources/mmah-graphics/graphics.txt \
-      --pieces build/pieces.json --es build/es.json --out app
+      --pieces build/pieces.json --es build/es.json \
+      --es-etymology build/es_etymology.json --out app
 
 Solo usa la biblioteca estándar. Las fuentes se leen como datos (JSON),
 nunca se ejecutan.
@@ -59,6 +60,16 @@ PRIMARY_READING = {
     "朝": "cháo", "藏": "cáng", "角": "jiǎo", "降": "jiàng", "强": "qiáng", "应": "yīng",
     "将": "jiāng", "似": "sì", "答": "dá", "差": "chà", "称": "chēng", "担": "dān",
     "冲": "chōng", "地": "dì",
+    # La lectura con más acepciones no siempre es la de la palabra que se estudia:
+    # 喝 es «beber» (hē) antes que «gritar» (hè).
+    "喝": "hē", "漂": "piāo", "累": "lèi", "脏": "zāng", "调": "tiáo", "切": "qiē",
+    "趟": "tàng", "挑": "tiāo", "薄": "báo", "佛": "Fó", "吓": "xià", "塞": "sāi",
+    "铺": "pū", "淋": "lín", "拽": "zhuài", "哄": "hǒng", "扛": "káng", "削": "xiāo",
+    "咽": "yàn", "熨": "yùn", "驮": "tuó", "咋": "zǎ",
+    # Palabras: la forma con tono neutro suele ser la de uso corriente.
+    "多少": "duō shao", "起来": "qǐ lai", "告诉": "gào su", "妻子": "qī zi",
+    "故事": "gù shi", "生意": "shēng yi", "本事": "běn shi", "得罪": "dé zui",
+    "裁缝": "cái feng", "看好": "kàn hǎo", "利害": "lì hài", "卷子": "juàn zi",
 }
 
 # Las referencias cruzadas de la fuente suelen venir con caracteres comidos
@@ -175,6 +186,7 @@ def order_forms(word, info, seen_py, seen_trad):
     Puntaje: cantidad de acepciones, uso de esa lectura en palabras y uso de esa
     forma tradicional en palabras (后 = 後 «después» antes que 后 «emperatriz»).
     Las partículas priorizan el tono neutro; los nombres propios van al final.
+    PRIMARY_READING decide a mano los casos en que el puntaje se equivoca.
     """
     forms = info["forms"]
     if len(forms) > 1:
@@ -196,7 +208,8 @@ def order_forms(word, info, seen_py, seen_trad):
                 value += 2
             return value
 
-        forms.sort(key=lambda f: (is_proper(f[0]), -score(f)))
+        # los nombres propios van al final, salvo que sean la lectura elegida a mano (佛 Fó)
+        forms.sort(key=lambda f: (is_proper(f[0]) and f[0] != forced, -score(f)))
     merged = []
     for py, meanings, trad, cls in forms:
         for item in merged:
@@ -226,9 +239,11 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--pieces", help="JSON con glosas curadas de piezas: {hanzi: {py, en, es}}")
     ap.add_argument("--es", help="JSON con glosas en español: {hanzi: texto}")
+    ap.add_argument("--es-etymology", help="JSON con pistas de etimología en español: {hanzi: texto}")
     ap.add_argument("--no-write", action="store_true", help="solo imprime el diagnóstico")
     ap.add_argument("--show", type=int, default=40, help="cuántos ítems iniciales mostrar")
-    ap.add_argument("--dump-band", type=int, help="lista los ítems de una etapa (para traducir)")
+    ap.add_argument("--dump-band", type=int,
+                    help="lista los ítems de una etapa; con * los que faltan traducir")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
 
@@ -259,6 +274,10 @@ def main():
     for ch, row in pieces_tbl.items():
         if row.get("es"):
             es_tbl.setdefault(ch, row["es"])
+    ety_tbl = {}
+    if args.es_etymology:
+        with open(args.es_etymology, encoding="utf-8") as fh:
+            ety_tbl = json.load(fh)
     graphics = {}
     with open(args.graphics, encoding="utf-8") as fh:
         for line in fh:
@@ -461,11 +480,17 @@ def main():
     for i, rec in enumerate(records[: args.show]):
         deps = " ".join(order[d] for d in rec[6])
         print(f"{i:>4} {kinds[rec[1]]} e{rec[3]} n{rec[2]} {rec[0]:<4} {rec[4]:<12} {'; '.join(rec[5])[:50]:<52} <- {deps}")
+    # pista de etimología de cada ítem que la tiene (la que se traduce en --es-etymology)
+    hints = {rec[0]: rec[7]["e"][1] for rec in records if len(rec) > 7 and rec[7].get("e") and rec[7]["e"][1]}
     if args.dump_band:
         for rec in records:
-            if rec[3] == args.dump_band and rec[1] != KIND_PIECE:
+            if rec[3] != args.dump_band:
+                continue
+            if rec[1] != KIND_PIECE:
                 mark = "" if rec[0] in es_tbl else "* "
                 print(f"{mark}{rec[0]} {rec[4]}: {'; '.join(rec[5][:4])}")
+            if rec[0] in hints and rec[0] not in ety_tbl:
+                print(f"* {rec[0]} pista: {hints[rec[0]]}")
 
     if args.no_write:
         return
@@ -489,18 +514,29 @@ def main():
             fh.write(",\n" if i < len(records) - 1 else "\n")
         fh.write("]};\n")
 
+    # es.js: {"g": glosas, "e": pistas de etimología}, una entrada por renglón
     es_out = {key: es_tbl[key] for key in order if key in es_tbl}
+    ety_out = {key: ety_tbl[key] for key in order if key in ety_tbl and key in hints}
+
+    def write_map(fh, table):
+        keys = list(table)
+        for i, key in enumerate(keys):
+            fh.write(json.dumps(key, ensure_ascii=False) + ":" + json.dumps(table[key], ensure_ascii=False))
+            fh.write(",\n" if i < len(keys) - 1 else "\n")
+
     with open(os.path.join(args.out, "es.js"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write("// Generado por build/build_data.py. No editar a mano.\n")
-        fh.write("window.HP_ES={\n")
-        keys = list(es_out)
-        for i, key in enumerate(keys):
-            fh.write(json.dumps(key, ensure_ascii=False) + ":" + json.dumps(es_out[key], ensure_ascii=False))
-            fh.write(",\n" if i < len(keys) - 1 else "\n")
-        fh.write("};\n")
+        fh.write('window.HP_ES={"g":{\n')
+        write_map(fh, es_out)
+        fh.write('},"e":{\n')
+        write_map(fh, ety_out)
+        fh.write("}};\n")
     unknown_es = [k for k in es_tbl if k not in pos]
     print(f"glosas en español: {len(es_out)} de {len(order)} ítems"
           + (f" (sin ítem: {''.join(unknown_es[:30])})" if unknown_es else ""))
+    unknown_ety = [k for k in ety_tbl if k not in hints]
+    print(f"pistas de etimología en español: {len(ety_out)} de {len(hints)}"
+          + (f" (sin pista que traducir: {''.join(unknown_ety[:30])})" if unknown_ety else ""))
 
     stroke_dir = os.path.join(args.out, "strokes")
     os.makedirs(stroke_dir, exist_ok=True)

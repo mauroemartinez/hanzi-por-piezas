@@ -15,11 +15,17 @@ Autor: [github.com/mauroemartinez](https://github.com/mauroemartinez)
 - **Trazos** de cada carácter: el glifo se dibuja con cada pieza en su color, se
   puede ver la animación del orden de escritura y practicar dibujando.
 - **Repaso espaciado** con el algoritmo FSRS-4.5: cada ficha vuelve justo antes
-  de que se olvide. Se puede repasar reconociendo o escribiendo de memoria.
-- **Significados en inglés o en español**. El español cubre por ahora la etapa
-  HSK 1 completa y todas las piezas (721 ítems); el resto se muestra en inglés.
-- El progreso se guarda en el navegador. En la versión publicada como Artifact
-  de claude.ai también se sincroniza con la cuenta de quien la usa.
+  de que se olvide. Se puede repasar reconociendo o escribiendo de memoria. El
+  repaso de cada día sale mezclado (un ítem nunca queda pegado a sus piezas), la
+  última nota se puede deshacer y «Hoy» muestra cuánto repaso viene en la semana.
+- **Significados en inglés o en español**. El español cubre las etapas HSK 1, 2 y
+  3 completas y todas las piezas (1.646 ítems), además de la pista de etimología
+  de sus caracteres (754); el resto se muestra en inglés.
+- **Búsqueda** por carácter, por significado o por pinyin: sin tonos (`hao`), con
+  el tono en número (`hao3`, `zai4jian4`) y con `v` en lugar de `ü` (`nv`).
+- El progreso se guarda en el navegador y se puede tener la página abierta en
+  más de una pestaña. En la versión publicada como Artifact de claude.ai también
+  se sincroniza con la cuenta de quien la usa.
 
 ## Cómo usarla
 
@@ -27,12 +33,18 @@ La carpeta `app/` es la página completa. Alcanza con abrir `app/index.html`, o
 servirla:
 
 ```
-python -m http.server 8765 --directory app
+python -I build/serve.py
 ```
 
-y abrir <http://localhost:8765>. Las tipografías y la biblioteca de animación de
-trazos se cargan de internet; sin conexión la página funciona igual, sin
-animación ni práctica de trazos.
+y abrir <http://localhost:8765>. Es lo mismo que `python -m http.server`, pero
+sin caché: al recargar siempre se ve lo que hay en el disco.
+
+En VS Code, con el servidor prendido, abrir `.vscode/vista-previa.html` muestra
+la página en el navegador integrado del editor (lo configura
+`.vscode/settings.json`).
+
+Las tipografías y la biblioteca de animación de trazos se cargan de internet;
+sin conexión la página funciona igual, sin animación ni práctica de trazos.
 
 ## Cómo se arma el orden
 
@@ -45,9 +57,18 @@ animación ni práctica de trazos.
    caracteres. Los caracteres de hasta tres trazos y los pictogramas simples
    (日, 月, 木…) se aprenden enteros.
 
-`build/pieces.json` tiene las glosas curadas de las piezas y `build/es.json`,
-las traducciones al español: para sumar más, se agregan entradas ahí y se vuelve
-a generar.
+Lo que se cura a mano vive en `build/`:
+
+| Archivo | Qué tiene |
+|---|---|
+| `pieces.json` | Glosas de las piezas (inglés y español) y su pinyin |
+| `es.json` | Significados en español: `{hanzi: "acepción; acepción"}` |
+| `es_etymology.json` | Pistas de etimología en español: `{hanzi: "pista"}` |
+| `PRIMARY_READING` (en `build_data.py`) | Lectura principal de los ítems con varias, cuando la automática no es la que se estudia (喝 es *hē*, «beber») |
+
+En `es.json` el punto y coma separa acepciones y no se usa para otra cosa: la
+página corta la glosa ahí. Para seguir traduciendo, `--dump-band N` lista los
+ítems de una etapa y marca con `*` las glosas y las pistas que faltan.
 
 ### Regenerar los datos
 
@@ -63,7 +84,7 @@ curl -fL -o sources/mmah-graphics/graphics.txt https://raw.githubusercontent.com
 y después:
 
 ```
-python -I build/build_data.py --hsk sources/hsk/complete.min.json --dict sources/mmah-dict/dictionary.txt --graphics sources/mmah-graphics/graphics.txt --pieces build/pieces.json --es build/es.json --out app
+python -I build/build_data.py --hsk sources/hsk/complete.min.json --dict sources/mmah-dict/dictionary.txt --graphics sources/mmah-graphics/graphics.txt --pieces build/pieces.json --es build/es.json --es-etymology build/es_etymology.json --out app
 ```
 
 `build/make_artifact.py` arma en `dist/` la versión que se publica como Artifact
