@@ -1,0 +1,6 @@
+# fuentes descargadas (se bajan con los comandos del README)
+sources/
+# página armada para publicar como Artifact
+dist/
+__pycache__/
+.claude/settings.local.json
