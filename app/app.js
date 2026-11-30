@@ -520,6 +520,7 @@ function mergeMeta(their) {
 // Otra pestaña con la página abierta guarda en el mismo lugar. Cuando lo hace, o al volver
 // a esta, se toma de lo guardado lo que sea más nuevo en vez de pisarlo en el próximo guardado.
 function adoptStored() {
+  if (!D) return;                                  // todavía cargando: loadLocal() va a leer lo guardado
   const m = lsGet(LS_META);
   const c = lsGet(LS_CARDS);
   let changed = false;

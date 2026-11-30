@@ -90,6 +90,21 @@ python -I build/build_data.py --hsk sources/hsk/complete.min.json --dict sources
 `build/make_artifact.py` arma en `dist/` la versión que se publica como Artifact
 (la misma página, con estilos y script incrustados).
 
+## Pruebas
+
+`tests/e2e.mjs` abre la página en un Chrome o Edge sin ventana y la usa como una
+persona: busca, aprende, repasa, deshace una nota, escribe un carácter con el
+puntero, trabaja en dos pestañas a la vez y sincroniza contra una cuenta
+simulada. Solo necesita Node 22 o más nuevo y Python:
+
+```
+node tests/e2e.mjs
+```
+
+Levanta su propio servidor (puerto 8799) y usa un perfil de navegador temporal,
+así que no toca el progreso guardado de nadie. Si no encuentra el navegador, se
+le indica la ruta con la variable `BROWSER_PATH`.
+
 ## Datos de terceros y licencias
 
 Los archivos generados en `app/` derivan de estas fuentes y conservan sus

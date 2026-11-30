@@ -1,0 +1,308 @@
+// Pruebas de punta a punta: usa la página como una persona, en un navegador sin ventana.
+//   node tests/e2e.mjs
+import { start, stop, openPage, BASE, sleep } from './browser.mjs';
+
+const DAY = 86400000;
+let fails = 0;
+let total = 0;
+const ok = (cond, msg, extra) => {
+  total++;
+  if (!cond) fails++;
+  console.log((cond ? '  ok  ' : 'FALLA ') + msg + (!cond && extra !== undefined ? '  → ' + JSON.stringify(extra) : ''));
+};
+const until = async (fn, want, ms = 6000) => {
+  const t0 = Date.now();
+  for (;;) { const v = await fn(); if (v === want || Date.now() - t0 > ms) return v; await sleep(100); }
+};
+const consoleErrors = [];
+const desktop = () => openPage({ width: 1100, height: 900, mobile: false, dpr: 1 });
+
+// ===================================================================== búsqueda
+async function busqueda() {
+  console.log('\n# Arranque y búsqueda');
+  const p = await desktop();
+  await p.storage(`localStorage.clear()`);
+  ok(await p.eval(`document.querySelectorAll('script[src*="hanzi-writer"]').length`) === 1, 'Hanzi Writer se pide una sola vez, desde app.js');
+  await p.waitFor(`typeof window.HanziWriter === 'function'`, 15000);
+  ok(true, 'Hanzi Writer carga sin frenar el arranque');
+  ok(await p.eval(`!document.querySelector('.week')`), 'sin progreso no hay franja de próximos días');
+
+  await p.eval(`location.hash = '#lista'`);
+  await p.waitFor(`document.querySelector('#f-q')`);
+  const search = async q => {
+    await p.eval(`(() => { const i = document.querySelector('#f-q'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await sleep(320);
+    return p.eval(`({ n: document.querySelectorAll('.rows .row').length, top: [...document.querySelectorAll('.rows .row')].slice(0, 6).map(r => r.querySelector('.row-h').textContent + ' ' + r.querySelector('.row-py').textContent) })`);
+  };
+  let r = await search('hao3');
+  ok(r.top[0] === '好 hǎo' && r.top.every(t => /hǎo/.test(t)), 'hao3 → 好 hǎo, solo con tercer tono', r.top);
+  r = await search('hao4');
+  ok(r.top[0] === '号 hào', 'hao4 → 号 hào', r.top);
+  r = await search('zai4jian4');
+  ok(r.top[0] && r.top[0].startsWith('再见'), 'zai4jian4 → 再见', r.top);
+  r = await search('zai4j');
+  ok(r.top.some(t => t.startsWith('再见')), 'zai4j (a medio escribir) ya sugiere 再见', r.top);
+  r = await search('xie4xie5');
+  ok(r.top[0] && r.top[0].startsWith('谢谢'), 'xie4xie5 → 谢谢 (sílaba neutra)', r.top);
+  r = await search('xie4xie4');
+  ok(!r.top.some(t => t.startsWith('谢谢')), 'xie4xie4 no trae 谢谢', r.top);
+  r = await search('ma5');
+  ok(r.top[0] === '吗 ma', 'ma5 → 吗', r.top);
+  r = await search('nv');
+  ok(r.top[0] === '女 nǚ', 'nv → 女 nǚ', r.top);
+  r = await search('hao');
+  ok(r.top[0] === '好 hǎo' && r.n > 20, 'hao sin tono sigue funcionando', r.top);
+  r = await search('bueno');
+  ok(r.top.some(t => t.startsWith('好')), 'bueno → 好, por el significado en español', r.top);
+  r = await search('好');
+  ok(r.top[0] === '好 hǎo', '好 → por el carácter', r.top);
+  r = await search('zzzz9');
+  ok(r.n === 0, 'sin resultados no muestra filas', r.n);
+  consoleErrors.push(...p.logs);
+  await p.close();
+}
+
+// ===================================================================== repaso
+async function repaso() {
+  console.log('\n# Hoy, repaso y deshacer');
+  const p = await desktop();
+  await p.storage(`localStorage.clear()`);
+  const hanzi = await p.eval(`HP.items.slice(0, 60).map(it => it.h)`);
+  await p.storage(`(() => {
+    const now = Date.now();
+    const d0 = (() => { const d = new Date(now - 4 * 3600000); d.setHours(0, 0, 0, 0); return d.getTime() + 4 * 3600000; })();
+    const hz = ${JSON.stringify(hanzi)};
+    const cards = {};
+    for (let i = 0; i < 30; i++) cards[hz[i]] = [5, 5, d0, now - 3 * ${DAY}, 2, 0];              // vencen hoy
+    for (let i = 30; i < 40; i++) cards[hz[i]] = [5, 5, d0 - ${DAY}, now - 4 * ${DAY}, 2, 0];    // vencieron ayer
+    let k = 40;
+    [3, 0, 5, 0, 0, 1, 2].forEach((n, day) => { for (let j = 0; j < n; j++) cards[hz[k++]] = [8, 5, d0 + (day + 1) * ${DAY}, now - ${DAY}, 3, 0]; });
+    cards[hz[k++]] = [30, 5, d0 + 20 * ${DAY}, now, 3, 0];                                       // fuera de la semana
+    localStorage.setItem('hp1.cards', JSON.stringify(cards));
+  })()`);
+
+  const week = await p.eval(`(() => { const t = document.querySelector('.week'); return t ? { head: [...t.querySelectorAll('th')].map(e => e.textContent), nums: [...t.querySelectorAll('td')].map(e => e.textContent) } : null; })()`);
+  ok(week && week.nums.join(',') === '3,0,5,0,0,1,2', 'franja: repasos de cada uno de los próximos 7 días', week);
+  const WD = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  const tomorrow = new Date(Date.now() - 4 * 3600000 + DAY).getDay();
+  ok(week && week.head[0] === WD[tomorrow], 'franja: empieza mañana', week && week.head);
+  ok(await p.eval(`document.querySelector('.big-num').textContent`) === '40pendientes', 'Hoy: 40 pendientes');
+
+  await p.eval(`location.hash = '#repasar'`);
+  await p.waitFor(`document.querySelector('.session-top')`);
+  const seen = [];
+  for (let i = 0; i < 100; i++) {
+    const st = await p.eval(`document.querySelector('.summary') ? 'summary' : document.querySelector('.grades') ? 'back' : 'front'`);
+    if (st === 'summary') break;
+    if (st === 'front') { await p.key(' '); await p.waitFor(`document.querySelector('.grades')`); }
+    seen.push(+await p.eval(`[...document.querySelectorAll('.panel .badge')].find(b => b.textContent.startsWith('n.º')).textContent.replace(/\\D/g, '')`));
+    await p.key('3');
+    await sleep(15);
+  }
+  ok(seen.length === 40, 'repaso con teclado (espacio y 3): pasan las 40 fichas', seen.length);
+  // las 10 atrasadas van primero; separar un ítem de sus piezas puede correr alguna un par de lugares
+  const overdue = seen.slice(0, 13).filter(n => n >= 31 && n <= 40).length;
+  ok(overdue === 10, 'repaso: primero las más atrasadas', seen.slice(0, 13));
+  ok(!seen.slice(10).every((n, i, a) => i === 0 || a[i - 1] < n), 'repaso: dentro del día, mezclado');
+  const deps = await p.eval(`HP.items.slice(0, 40).map(it => it.deps)`);
+  let glued = 0;
+  for (let i = 1; i < seen.length; i++) { const a = seen[i - 1] - 1, b = seen[i] - 1; if (deps[a].includes(b) || deps[b].includes(a)) glued++; }
+  ok(glued <= 1, 'repaso: un ítem no queda pegado a sus piezas', glued);
+  ok(await p.eval(`!!document.querySelector('.summary')`), 'termina en el resumen');
+
+  const lastH = await p.eval(`HP.items[${seen[seen.length - 1] - 1}].h`);
+  await p.clickText('Deshacer la última nota');
+  await p.waitFor(`document.querySelector('.grades')`);
+  ok(JSON.parse(await p.eval(`JSON.stringify(HP.cards()[${JSON.stringify(lastH)}])`))[4] === 2, 'deshacer desde el resumen devuelve la ficha a su estado anterior');
+  ok(await p.eval(`document.querySelector('.step').textContent`) === 'quedan 1', 'la ficha vuelve a la cola con la respuesta a la vista');
+  await p.key('1');
+  await sleep(80);
+  ok(await p.eval(`!!document.querySelector('.undo')`), 'tras calificar aparece el botón Deshacer');
+  await p.key('z');
+  await p.waitFor(`document.querySelector('.grades')`);
+  ok(JSON.parse(await p.eval(`JSON.stringify(HP.cards()[${JSON.stringify(lastH)}])`))[4] === 2, 'la tecla Z deshace');
+  const bar = await p.eval(`document.querySelector('.session-top [role=progressbar]').getAttribute('aria-valuenow') + '/' + document.querySelector('.session-top [role=progressbar]').getAttribute('aria-valuemax')`);
+  ok(bar === '39/40', 'barra de avance: 39 de 40', bar);
+  await p.key('4');
+  await sleep(80);
+  ok(await p.eval(`document.querySelectorAll('.summary .tile').length`) === 4, 'resumen con 4 datos, incluida la racha');
+
+  await p.eval(`location.hash = '#lista'`);
+  await p.waitFor(`document.querySelector('.rows .row')`);
+  await p.click('.rows .row', 7);                                     // 我
+  await p.waitFor(`document.querySelector('#detail[open] .glyph-svg')`);
+  const origin = await p.eval(`[...document.querySelectorAll('#detail .origin')].map(e => e.textContent).join(' ')`);
+  ok(origin.includes('Una mano 扌 que sostiene un arma 戈'), 'la pista de etimología sale en español', origin);
+  await p.clickText('Ver trazos', '#detail button');
+  await p.waitFor(`document.querySelector('#detail .hw svg')`, 5000);
+  ok(true, 'Ver trazos arranca la animación');
+  consoleErrors.push(...p.logs);
+  await p.close();
+}
+
+// ===================================================================== escritura
+async function escritura() {
+  console.log('\n# Escribir con el puntero');
+  const p = await desktop();
+  await p.storage(`localStorage.clear()`);
+  const CH = '十';
+  const ord = await p.eval(`HP.items.find(i => i.h === ${JSON.stringify(CH)}).ord`);
+  const medians = await p.eval(`fetch('strokes/' + String(Math.floor(${ord} / 32)).padStart(3, '0') + '.js').then(r => r.text()).then(t => JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1))[${JSON.stringify(CH)}].m)`);
+  // dibuja los trazos del carácter sobre el lienzo de Hanzi Writer (mismo encuadre que hwOptions)
+  const draw = async selector => {
+    const box = await p.eval(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+    const pad = Math.round(box.w * 0.08);
+    const scale = (box.w - 2 * pad) / 1024;
+    const pt = ([x, y]) => [box.x + pad + x * scale, box.y + box.h - pad - (y + 124) * scale];
+    for (const m of medians) {
+      const line = [];
+      for (let i = 0; i < m.length - 1; i++) {
+        const [a, b] = [pt(m[i]), pt(m[i + 1])];
+        for (let t = 0; t < 1; t += 0.2) line.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+      line.push(pt(m[m.length - 1]));
+      await p.drag(line);
+      await sleep(500);
+    }
+  };
+
+  await p.eval(`location.hash = '#lista'`);
+  await p.waitFor(`document.querySelector('#f-q')`);
+  await p.eval(`(() => { const i = document.querySelector('#f-q'); i.value = ${JSON.stringify(CH)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await sleep(350);
+  await p.click('.rows .row');
+  await p.waitFor(`document.querySelector('#detail[open] .glyph-svg')`);
+  await p.clickText('Practicar', '#detail button');
+  await p.waitFor(`document.querySelector('#detail .hw svg')`, 8000);
+  await sleep(300);
+  await draw('#detail .hw');
+  await p.waitFor(`/errores|Sin errores/.test(document.querySelector('#detail .stage-note').textContent)`, 6000);
+  ok((await p.eval(`document.querySelector('#detail .stage-note').textContent`)).startsWith('Sin errores'), 'Practicar: dibujar los trazos bien termina sin errores');
+
+  await p.storage(`(() => {
+    const now = Date.now();
+    localStorage.setItem('hp1.cards', JSON.stringify({ ${JSON.stringify(CH)}: [5, 5, now - 1000, now - 3 * ${DAY}, 2, 0] }));
+    localStorage.setItem('hp1.meta', JSON.stringify({ v: 1, lang: 'es', newPerDay: 15, autoAudio: false, pieces: true, write: true, day: '', newToday: 0, days: [], resetAt: 0, updated: 1 }));
+  })()`);
+  await p.goto(BASE + 'styles.css', 'none');
+  await p.goto(BASE + '#repasar');                                    // entrar directo, antes de que llegue Hanzi Writer
+  await p.waitFor(`document.querySelector('.front .hw svg')`, 10000);
+  ok(await p.eval(`!document.querySelector('.front .glyph-svg')`), 'repaso escribiendo: el frente no muestra el carácter');
+  await sleep(300);
+  await draw('.front .hw');
+  await p.waitFor(`document.querySelector('.grades')`, 6000);
+  ok(await p.eval(`document.querySelector('main > .prompt').textContent`) === 'Lo escribiste sin errores.', 'escribirlo bien muestra la respuesta');
+  ok(await p.eval(`document.querySelector('.grade.suggest b').textContent`) === 'Bien', 'y sugiere «Bien»');
+  consoleErrors.push(...p.logs);
+  await p.close();
+}
+
+// ===================================================================== pestañas y cuenta
+async function pestanas() {
+  console.log('\n# Dos pestañas y sincronización con la cuenta');
+  const a = await desktop();
+  await a.storage(`localStorage.clear()`);
+  const b = await desktop();
+  await b.goto(BASE);
+  const count = p => p.eval(`Object.keys(HP.cards()).length`);
+  const stored = p => p.eval(`Object.keys(JSON.parse(localStorage.getItem('hp1.cards') || '{}')).length`);
+  // una pestaña en segundo plano corre sus relojes más lento: se espera por condiciones
+  const front = p => p.send('Page.bringToFront');
+
+  await front(a);
+  await a.clickText('Aprender 5 nuevos');
+  await a.waitFor(`document.querySelector('.session-head')`);
+  await a.clickText('Siguiente');
+  await a.waitFor(`document.querySelector('.step').textContent.startsWith('Nuevo 2')`);
+  await a.clickText('Siguiente');
+  await a.waitFor(`document.querySelector('.step').textContent.startsWith('Nuevo 3')`);
+  ok(await until(() => stored(a), 2) === 2, 'A guarda 2 fichas');
+  ok(await until(() => count(b), 2) === 2, 'B, abierta desde antes, las recibe');
+  ok(await until(() => b.eval(`document.querySelector('.big-num').textContent`), '2pendientes') === '2pendientes', 'B redibuja «Hoy»');
+
+  await front(b);
+  await b.eval(`location.hash = '#lista'`);
+  await b.waitFor(`document.querySelector('.rows .row')`);
+  await b.click('.rows .row', 9);
+  await b.waitFor(`document.querySelector('#detail[open]')`);
+  await b.clickText('Ya lo sé', '#detail button');
+  ok(await until(() => stored(b), 3) === 3, 'B guarda 3 fichas: las 2 de A y la suya');
+  ok(await until(() => count(a), 3) === 3, 'A recibe la de B');
+
+  const c = await desktop();
+  await c.goto(BASE);
+  await c.eval(`(() => { const k = Object.keys(HP.cards())[0]; delete HP.cards()[k]; })()`);
+  await c.goto(BASE + 'styles.css', 'none');
+  await sleep(1500);
+  ok(await stored(a) === 3, 'cerrar una pestaña desactualizada no pisa lo guardado');
+  await c.close();
+
+  await a.eval(`location.hash = '#ajustes'`);
+  await a.waitFor(`document.querySelector('.settings')`);
+  await front(a);
+  await a.clickText('Reiniciar progreso');
+  await a.clickText('Sí, borrar todo');
+  ok(await until(() => stored(a), 0) === 0, 'reiniciar en A borra lo guardado');
+  ok(await until(() => count(b), 0) === 0, 'B también queda en cero');
+  await sleep(2500);
+  ok(await stored(a) === 0, 'B no resucita lo borrado');
+  consoleErrors.push(...b.logs);
+  await b.close();
+
+  await a.storage(`localStorage.clear()`);
+  const hz = await a.eval(`HP.items.slice(0, 6).map(it => it.h)`);
+  const res = await a.eval(`(async () => {
+    const now = Date.now();
+    const hz = ${JSON.stringify(hz)};
+    const chunk = h => { let x = 2166136261; for (let i = 0; i < h.length; i++) { x ^= h.charCodeAt(i); x = Math.imul(x, 16777619); } return 'c' + ((x >>> 0) % 64).toString(16).padStart(2, '0'); };
+    // acá: hz[0] más nueva que en la cuenta, hz[1] más vieja, hz[2] solo acá
+    Object.assign(HP.cards(), {
+      [hz[0]]: [9, 5, now + ${DAY}, now - 1000, 3, 0],
+      [hz[1]]: [2, 5, now + ${DAY}, now - 9 * ${DAY}, 1, 0],
+      [hz[2]]: [4, 5, now + ${DAY}, now - 2000, 2, 0],
+    });
+    // en la cuenta: hz[0] vieja, hz[1] nueva, hz[3] solo allá
+    const docs = {};
+    const put = (h, rec) => { const c = chunk(h); (docs[c] = docs[c] || { v: 1, i: {} }).i[h] = rec; };
+    put(hz[0], [3, 5, now, now - 5 * ${DAY}, 2, 0]);
+    put(hz[1], [20, 4, now + 9 * ${DAY}, now - 3000, 4, 0]);
+    put(hz[3], [7, 6, now + 2 * ${DAY}, now - 4000, 2, 1]);
+    docs.meta = { v: 1, lang: 'en', newPerDay: 30, autoAudio: true, pieces: false, write: false, day: '2000-01-01', newToday: 9, days: ['2000-01-01'], resetAt: 0, updated: now + 5000 };
+    const col = {
+      get: async () => ({ docs: Object.keys(docs).map(id => ({ id, data: () => JSON.parse(JSON.stringify(docs[id])) })) }),
+      doc: id => ({
+        set: async body => { docs[id] = JSON.parse(JSON.stringify(body)); },
+        update: async body => { if (!docs[id]) { const e = new Error('no existe'); e.code = 'invalid_argument'; throw e; } for (const k in body) Object.assign(docs[id][k] = docs[id][k] || {}, body[k]); },
+        delete: async () => { delete docs[id]; },
+      }),
+    };
+    await HP.attachSync({ collection: () => col }, 'u1');
+    const cards = HP.cards();
+    const remote = {};
+    for (const id in docs) if (id !== 'meta') Object.assign(remote, docs[id].i);
+    return { state: HP.sync.state, local: hz.slice(0, 4).map(h => cards[h] && cards[h][4]), remote: hz.slice(0, 4).map(h => remote[h] && remote[h][4]), lang: HP.meta().lang };
+  })()`);
+  ok(res.state === 'ok', 'cuenta: la sincronización termina bien', res.state);
+  ok(JSON.stringify(res.local) === '[3,4,2,2]' && JSON.stringify(res.remote) === '[3,4,2,2]', 'cuenta: acá y allá queda la versión más nueva de cada ficha', res);
+  ok(res.lang === 'en', 'cuenta: ganan los ajustes más nuevos');
+  consoleErrors.push(...a.logs);
+  await a.close();
+}
+
+// =====================================================================
+let crashed = null;
+try {
+  await start();
+  for (const part of [busqueda, repaso, escritura, pestanas]) {
+    try { await part(); } catch (e) { fails++; console.log('FALLA la parte se cortó: ' + e.message); }
+  }
+} catch (e) {
+  crashed = e;
+} finally {
+  await stop();
+}
+if (crashed) { console.error('\nNo se pudieron correr las pruebas: ' + crashed.message); process.exit(2); }
+const noise = consoleErrors.filter(l => !/favicon|Tracking Prevention/.test(l));
+ok(noise.length === 0, 'la consola del navegador no mostró errores', noise);
+console.log(`\n${total - fails} de ${total} pruebas bien` + (fails ? ` · ${fails} FALLAS` : ''));
+process.exit(fails ? 1 : 0);
