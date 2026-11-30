@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<!-- head:start -->
+<title>Hanzi por piezas</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+<!-- head:end -->
+</head>
+<body>
+<!-- body:start -->
+<header class="top wrap">
+  <a class="brand" href="#hoy">
+    <span class="cell brand-mark" aria-hidden="true"><span class="cell-text" lang="zh-Hans">字</span></span>
+    Hanzi por piezas
+  </a>
+  <nav class="nav" aria-label="Secciones">
+    <a href="#hoy" data-nav="hoy" aria-current="page">Hoy</a>
+    <a href="#lista" data-nav="lista">Lista</a>
+    <a href="#ajustes" data-nav="ajustes">Ajustes</a>
+  </nav>
+</header>
+
+<main class="wrap" id="app">
+  <section class="hero" id="hero">
+    <p class="eyebrow">Chino mandarín · HSK 3.0, niveles 1 a 7-9</p>
+    <h1>Cada carácter llega después de sus piezas</h1>
+    <div class="equation">
+      <figure class="eq-item">
+        <div class="cell" data-ch="女" data-color="0"><span class="cell-text c0" lang="zh-Hans">女</span></div>
+        <figcaption><span class="py">nǚ</span>mujer</figcaption>
+      </figure>
+      <span class="eq-op" aria-hidden="true">+</span>
+      <figure class="eq-item">
+        <div class="cell" data-ch="子" data-color="1"><span class="cell-text c1" lang="zh-Hans">子</span></div>
+        <figcaption><span class="py">zǐ</span>hijo</figcaption>
+      </figure>
+      <span class="eq-op" aria-hidden="true">=</span>
+      <figure class="eq-item">
+        <div class="cell" data-ch="好" data-pieces="1"><span class="cell-text" lang="zh-Hans">好</span></div>
+        <figcaption><span class="py">hǎo</span>bueno</figcaption>
+      </figure>
+    </div>
+    <p class="lead">La lista sigue el orden de frecuencia del HSK, pero ninguna palabra aparece antes que sus caracteres, y ningún carácter antes que las piezas con las que se escribe. Así cada cosa nueva se arma con algo que ya conocés.</p>
+  </section>
+  <p class="loading" id="boot-msg">Cargando la lista…</p>
+</main>
+
+<dialog class="sheet" id="detail" aria-labelledby="detail-title">
+  <div class="sheet-head">
+    <button class="btn btn-quiet" id="detail-back" type="button" hidden>Volver</button>
+    <span class="sheet-title" id="detail-title">Detalle</span>
+    <button class="btn btn-quiet" id="detail-close" type="button" aria-label="Cerrar">Cerrar</button>
+  </div>
+  <div class="sheet-body" id="detail-body"></div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5.0/dist/hanzi-writer.min.js"></script>
+<script src="app.js"></script>
+<!-- body:end -->
+</body>
+</html>

@@ -1,0 +1,1341 @@
+/* Hanzi por piezas · github.com/mauroemartinez
+   Datos, progreso, repaso espaciado (FSRS-4.5), trazos y vistas. Sin dependencias
+   propias: Hanzi Writer (CDN) es opcional y solo se usa para animar y practicar. */
+(() => {
+'use strict';
+
+const SVGNS = 'http://www.w3.org/2000/svg';
+const DAY = 86400000;
+const BATCH = 5;
+const KIND = ['Pieza', 'Carácter', 'Palabra', 'Carácter'];
+const IDS_OPS = new Set('⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻');
+const POS = {
+  n: 'sustantivo', v: 'verbo', a: 'adjetivo', d: 'adverbio', m: 'numeral', q: 'clasificador',
+  r: 'pronombre', p: 'preposición', c: 'conjunción', u: 'partícula', y: 'partícula modal',
+  e: 'interjección', o: 'onomatopeya', i: 'modismo', l: 'frase hecha', t: 'expresión de tiempo',
+  f: 'posición', s: 'lugar', nr: 'nombre propio', ns: 'topónimo', nz: 'nombre propio',
+  b: 'adjetivo', z: 'adjetivo', vn: 'verbo', an: 'adjetivo', ad: 'adjetivo', h: 'prefijo', k: 'sufijo',
+};
+
+// ============ utilidades ============
+const $ = (sel, root = document) => root.querySelector(sel);
+const fmt = n => n.toLocaleString('es-AR');
+const pad2 = n => String(n).padStart(2, '0');
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const round2 = x => Math.round(x * 100) / 100;
+const plural = (n, one, many) => (n === 1 ? one : many);
+const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+function append(el, kids) {
+  for (const k of kids) {
+    if (k == null || k === false) continue;
+    if (Array.isArray(k)) append(el, k);
+    else el.append(k.nodeType ? k : document.createTextNode(String(k)));
+  }
+}
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  if (attrs) {
+    for (const k in attrs) {
+      const v = attrs[k];
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k === 'hidden') el.hidden = true;
+      else if (k === 'style') el.style.cssText = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+  }
+  append(el, kids);
+  return el;
+}
+function svgEl(tag, attrs) {
+  const el = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  return el;
+}
+const ICONS = {
+  play: ['M8 5.5v13l10.5-6.5z', true],
+  stop: ['M7 7h10v10H7z', true],
+  pencil: ['M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4', false],
+  sound: ['M4 9.5v5h3.5L12 18V6L7.5 9.5H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11', false],
+  back: ['M14.5 5.5L8 12l6.5 6.5', false],
+};
+function icon(name, extra) {
+  const [d, filled] = ICONS[name];
+  const svg = svgEl('svg', { viewBox: '0 0 24 24', class: 'ico' + (filled ? ' ico-fill' : '') + (extra ? ' ' + extra : ''), 'aria-hidden': 'true' });
+  svg.append(svgEl('path', { d }));
+  return svg;
+}
+function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject({ code: 'timeout' }), ms);
+    promise.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
+  });
+}
+
+// ============ carga de datos ============
+// Los datos viajan como archivos .js para que la página funcione también abierta
+// desde el disco; si un <script> propio no carga, se leen con fetch.
+function loadJsFile(url) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = url;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('no cargó ' + url));
+    document.head.append(s);
+  });
+}
+async function fetchWrapped(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const text = await res.text();
+  return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+}
+async function loadGlobal(url, name) {
+  try {
+    await loadJsFile(url);
+    if (window[name]) return window[name];
+  } catch (e) { /* se intenta con fetch */ }
+  const data = await fetchWrapped(url);
+  window[name] = data;
+  return data;
+}
+
+let D = null;            // datos crudos
+let ES = {};             // glosas en español (parciales)
+let ITEMS = [];          // currículo en orden
+let BY_H = new Map();    // hanzi -> ítem
+let USED = [];           // índice -> ítems que lo usan
+
+function decode() {
+  ITEMS = D.items.map((r, i) => ({ i, h: r[0], kind: r[1], level: r[2], band: r[3], py: r[4], en: r[5], deps: r[6], x: r[7] || {} }));
+  BY_H = new Map(ITEMS.map(it => [it.h, it]));
+  USED = ITEMS.map(() => []);
+  let ord = 0;
+  for (const it of ITEMS) {
+    for (const d of it.deps) USED[d].push(it.i);
+    if ([...it.h].length === 1) it.ord = ord++;
+  }
+}
+function leafList(it) {
+  if (it._l) return it._l;
+  const out = [];
+  const seq = it.x.d;
+  if (seq) {
+    for (const ch of seq) {
+      if (IDS_OPS.has(ch) || ch === '？' || ch === it.h || out.includes(ch)) continue;
+      out.push(ch);
+    }
+  }
+  return (it._l = out);
+}
+function senses(it) {
+  if (meta.lang === 'es') {
+    const es = ES[it.h];
+    if (es) return { list: es.split(/;\s*/), lang: 'es' };
+  }
+  return { list: it.en, lang: 'en' };
+}
+const shortGloss = (it, n = 2) => senses(it).list.slice(0, n).join('; ');
+const levelLabel = it => (it.level ? D.bands[it.level - 1] : 'Extra');
+// Búsqueda: 0 coincide el hanzi, 1 pinyin exacto, 2 empieza igual, 3 pinyin lo contiene,
+// 4 aparece en el significado; -1 no coincide. El pinyin se compara sin tonos.
+function searchKeys(it) {
+  if (it._s) return it._s;
+  let py = it.py;
+  if (it.x.f) py += ' ' + it.x.f.map(f => f[0]).join(' ');
+  if (it.x.r) py += ' ' + it.x.r.join(' ');
+  py = plain(py);
+  const main = plain(it.py).replace(/\s+/g, '');
+  return (it._s = { py, joined: py.replace(/\s+/g, ''), main, gloss: plain(it.en.join(' ') + ' ' + (ES[it.h] || '')) });
+}
+function searchTier(it, q, qJoined) {
+  if (it.h.includes(q)) return 0;
+  const k = searchKeys(it);
+  if (k.main === qJoined) return 1;
+  if (k.main.startsWith(qJoined)) return 2;
+  if (k.py.includes(q) || k.joined.includes(qJoined)) return 3;
+  return k.gloss.includes(q) ? 4 : -1;
+}
+
+// ============ trazos ============
+const shardCache = new Map();
+const shardWait = new Map();
+window.HP_STROKES = (n, data) => {
+  const done = shardWait.get(n);
+  if (done) done(data); else shardCache.set(n, Promise.resolve(data));
+};
+function loadShard(n) {
+  if (shardCache.has(n)) return shardCache.get(n);
+  const url = 'strokes/' + String(n).padStart(3, '0') + '.js';
+  const p = new Promise(resolve => {
+    let settled = false;
+    const finish = data => { if (settled) return; settled = true; shardWait.delete(n); resolve(data); };
+    shardWait.set(n, finish);
+    loadJsFile(url)
+      .then(() => { if (!settled) throw new Error('vacío'); })
+      .catch(() => fetchWrapped(url).then(finish, () => { shardCache.delete(n); finish({}); }));
+  });
+  shardCache.set(n, p);
+  return p;
+}
+function strokesFor(ch) {
+  const it = BY_H.get(ch);
+  if (!it || it.ord == null) return Promise.resolve(null);
+  return loadShard(Math.floor(it.ord / D.shard)).then(o => o[ch] || null);
+}
+function glyphSvg(data, colorOf) {
+  const svg = svgEl('svg', { viewBox: '0 0 1024 1024', class: 'glyph-svg', 'aria-hidden': 'true' });
+  const g = svgEl('g', { transform: 'scale(1,-1) translate(0,-900)' });
+  data.s.forEach((d, i) => {
+    const path = svgEl('path', { d });
+    path.style.fill = colorOf(i);
+    g.append(path);
+  });
+  svg.append(g);
+  return svg;
+}
+const pieceVar = i => 'var(--p' + (i % 6) + ')';
+
+const liveStages = [];
+const dialogStages = [];
+
+function makeStage(it, opts = {}) {
+  const chars = [...it.h];
+  const single = chars.length === 1;
+  const leaves = single ? leafList(it) : [];
+  const uniq = [...new Set(chars)];
+  const neutral = !!opts.neutral;
+  const data = chars.map(() => null);
+  let mode = 'static';
+  let writer = null;
+
+  const row = h('div', { class: 'cells ' + (single ? 'one' : 'n' + Math.min(4, chars.length)) });
+  const note = h('div', { class: 'stage-note' });
+  const el = h('div', { class: 'stage' }, row, note);
+  const cells = chars.map(ch => {
+    const target = BY_H.get(ch);
+    const cell = single || neutral || !target
+      ? h('div', { class: 'cell' })
+      : h('button', { class: 'cell', type: 'button', 'aria-label': 'Ver ' + ch, onclick: () => openDetail(target) });
+    row.append(cell);
+    return cell;
+  });
+
+  function colorFor(idx, i) {
+    if (neutral) return 'var(--ink)';
+    if (!single) return pieceVar(uniq.indexOf(chars[idx]));
+    const g = data[idx].g ? data[idx].g[i] : -1;
+    return g >= 0 && g < leaves.length ? pieceVar(g) : 'var(--ink)';
+  }
+  function paint(idx) {
+    if (data[idx]) {
+      cells[idx].replaceChildren(glyphSvg(data[idx], i => colorFor(idx, i)));
+    } else {
+      const cls = 'cell-text' + (!neutral && !single ? ' c' + (uniq.indexOf(chars[idx]) % 6) : '');
+      cells[idx].replaceChildren(h('span', { class: cls, lang: 'zh-Hans', text: chars[idx] }));
+    }
+  }
+  function paintAll() { cells.forEach((_, i) => paint(i)); }
+
+  function hwOptions(size, extra) {
+    const cs = getComputedStyle(document.documentElement);
+    const tok = name => cs.getPropertyValue(name).trim();
+    return Object.assign({
+      width: size, height: size, padding: Math.round(size * 0.08),
+      strokeColor: tok('--ink'), outlineColor: tok('--outline'),
+      drawingColor: tok('--accent'), highlightColor: tok('--accent'),
+      strokeAnimationSpeed: 1.1, delayBetweenStrokes: 160, drawingWidth: 6,
+      charDataLoader: (ch, done) => { strokesFor(ch).then(d => { if (d) done({ strokes: d.s, medians: d.m }); }); },
+    }, extra);
+  }
+  function mount() {
+    const cell = cells[0];
+    const size = cell.clientWidth || 240;
+    const box = h('div', { class: 'hw' });
+    cell.replaceChildren(box);
+    return { box, size };
+  }
+  function stop() {
+    if (!writer) return;
+    try { writer.cancelQuiz(); } catch (e) { /* no estaba en práctica */ }
+    try { writer.pauseAnimation(); } catch (e) { /* no estaba animando */ }
+    writer = null;
+  }
+  function reset() { stop(); mode = 'static'; note.replaceChildren(); paintAll(); }
+  function ready() { return single && !!window.HanziWriter && !!data[0]; }
+  function animate() {
+    if (!ready()) return;
+    stop();
+    mode = 'anim';
+    note.replaceChildren();
+    const { box, size } = mount();
+    const w = (writer = window.HanziWriter.create(box, chars[0], hwOptions(size, { showCharacter: false, showOutline: true })));
+    w.animateCharacter({ onComplete: () => setTimeout(() => { if (writer === w && mode === 'anim') reset(); }, 1100) });
+  }
+  function quiz(outline, onDone) {
+    if (!ready()) return false;
+    stop();
+    mode = 'quiz';
+    const { box, size } = mount();
+    let mistakes = 0;
+    const w = (writer = window.HanziWriter.create(box, chars[0], hwOptions(size, {
+      showCharacter: false, showOutline: outline, showHintAfterMisses: 3, highlightOnComplete: true,
+    })));
+    w.quiz({
+      onMistake: () => { mistakes++; },
+      onComplete: s => { if (writer === w) onDone(s && typeof s.totalMistakes === 'number' ? s.totalMistakes : mistakes); },
+    });
+    return true;
+  }
+  function practice(outline) {
+    const ok = quiz(outline, n => {
+      note.replaceChildren(
+        h('span', { text: n ? n + plural(n, ' error', ' errores') : 'Sin errores' }),
+        h('button', { class: 'btn btn-chip', type: 'button', onclick: () => practice(false), text: 'Otra vez, sin guía' }),
+        h('button', { class: 'btn btn-chip', type: 'button', onclick: reset, text: 'Listo' }));
+    });
+    if (!ok) return;
+    note.replaceChildren(
+      h('span', { text: outline ? 'Dibujá cada trazo sobre la guía.' : 'Dibujá el carácter de memoria.' }),
+      h('button', { class: 'btn btn-chip', type: 'button', onclick: reset, text: 'Salir' }));
+  }
+
+  paintAll();
+  const loaded = Promise.all(chars.map((ch, idx) => strokesFor(ch).then(d => {
+    if (!d) return;
+    data[idx] = d;
+    if (mode === 'static') paint(idx);
+    if (single && opts.onData) opts.onData(d);
+  })));
+  return { el, note, row, loaded, animate, practice, quiz, reset, stop, ready };
+}
+
+// ============ audio ============
+const audio = { voice: null, tts: null };
+function refreshAudioFlag() {
+  document.documentElement.classList.toggle('can-speak', !!(audio.voice || audio.tts));
+}
+function pickVoice() {
+  try {
+    const zh = speechSynthesis.getVoices().filter(v => /^(zh|cmn)/i.test(v.lang) && !/HK|yue/i.test(v.lang));
+    audio.voice = zh.find(v => /CN|Hans/i.test(v.lang)) || zh[0] || null;
+  } catch (e) { audio.voice = null; }
+  refreshAudioFlag();
+}
+function initAudio() {
+  if ('speechSynthesis' in window) {
+    pickVoice();
+    try { speechSynthesis.addEventListener('voiceschanged', pickVoice); } catch (e) { /* sin evento */ }
+  }
+}
+async function initTts(claude) {
+  // La voz de la plataforma es solo un respaldo cuando el navegador no trae voz en chino.
+  try {
+    const t = await claude.use('tts');
+    if (!t || typeof t.languages !== 'function') return;
+    const langs = await t.languages().catch(() => null);
+    if (!langs || !langs.some(l => /^zh/i.test(l))) return;
+    audio.tts = t;
+    t.onState(e => document.documentElement.classList.toggle('tts-speaking', e.state !== 'idle'));
+    refreshAudioFlag();
+  } catch (e) { /* sin voz de la plataforma */ }
+}
+function speak(text) {
+  if (audio.voice) {
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.voice = audio.voice;
+      u.lang = audio.voice.lang;
+      u.rate = 0.85;
+      speechSynthesis.speak(u);
+    } catch (e) { /* sin audio */ }
+    return;
+  }
+  const t = audio.tts;
+  if (!t) return;
+  if (t.active()) { t.stop().catch(() => {}); return; }
+  t.speak(text, { language: 'zh-CN' }).catch(e => {
+    if (e && (e.code === 'not_granted' || e.code === 'unavailable')) { audio.tts = null; refreshAudioFlag(); }
+  });
+}
+function speakButton(text) {
+  return h('button', { class: 'btn btn-chip speak-btn', type: 'button', onclick: () => speak(text) },
+    icon('sound', 'ico-sound'), icon('stop', 'ico-stop'), 'Escuchar');
+}
+
+// ============ progreso (local) ============
+const LS_CARDS = 'hp1.cards';
+const LS_META = 'hp1.meta';
+let cards = {};          // hanzi -> [estabilidad, dificultad, vence, último, repasos, fallos]
+let meta = defaultMeta();
+let saveTimer = 0;
+
+function defaultMeta() {
+  return { v: 1, lang: 'es', newPerDay: 15, autoAudio: false, pieces: true, write: false, day: '', newToday: 0, days: [], resetAt: 0, updated: 0 };
+}
+function validRec(r) { return Array.isArray(r) && r.length >= 6 && r.every(x => typeof x === 'number' && isFinite(x)); }
+function lsGet(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }
+function lsSet(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* almacenamiento no disponible */ } }
+function loadLocal() {
+  const c = lsGet(LS_CARDS);
+  if (c && typeof c === 'object') for (const k in c) if (validRec(c[k])) cards[k] = c[k];
+  const m = lsGet(LS_META);
+  if (m && typeof m === 'object') meta = Object.assign(defaultMeta(), m);
+  if (!Array.isArray(meta.days)) meta.days = [];
+}
+function saveNow() { clearTimeout(saveTimer); lsSet(LS_CARDS, cards); lsSet(LS_META, meta); }
+function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
+function setCard(hz, rec) { cards[hz] = rec; saveSoon(); markDirty(hz); }
+const SETTINGS = ['lang', 'newPerDay', 'autoAudio', 'pieces', 'write'];
+// Los ajustes llevan fecha (gana el más nuevo); los contadores del día se combinan aparte.
+function touchMeta() { meta.updated = Date.now(); saveSoon(); sync.metaDirty = true; flushSoon(); }
+function touchCounters() { saveSoon(); sync.metaDirty = true; flushSoon(); }
+const unseen = it => { const c = cards[it.h]; return !c || c[4] < 0; };
+
+// El «día de estudio» cambia a las 4 de la mañana.
+function dayKey(ts = Date.now()) {
+  const d = new Date(ts - 4 * 3600000);
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+function dayStart(ts) {
+  const d = new Date(ts - 4 * 3600000);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime() + 4 * 3600000;
+}
+function rollDay() {
+  const k = dayKey();
+  if (meta.day !== k) { meta.day = k; meta.newToday = 0; touchCounters(); }
+}
+function markStudied() {
+  const k = dayKey();
+  if (!meta.days.includes(k)) {
+    meta.days.push(k);
+    if (meta.days.length > 400) meta.days.shift();
+    touchCounters();
+  }
+}
+function streak() {
+  const set = new Set(meta.days);
+  let t = Date.now();
+  if (!set.has(dayKey(t))) t -= DAY;
+  let n = 0;
+  while (set.has(dayKey(t))) { n++; t -= DAY; }
+  return n;
+}
+
+// ============ repaso espaciado: FSRS-4.5 ============
+const W = [0.4872, 1.4003, 3.7145, 13.8206, 5.1618, 1.2298, 0.8975, 0.031, 1.6474, 0.1367, 1.0461, 2.1072, 0.0793, 0.3246, 1.587, 0.2272, 2.8755];
+const DECAY = -0.5;
+const FACTOR = 19 / 81;
+const RETENTION = 0.9;
+const retr = (t, S) => Math.pow(1 + FACTOR * t / S, DECAY);
+const intervalDays = S => S / FACTOR * (Math.pow(RETENTION, 1 / DECAY) - 1);
+const d0 = G => clamp(W[4] - (G - 3) * W[5], 1, 10);
+const dueAfter = (S, now) => dayStart(now) + Math.max(1, Math.round(intervalDays(S))) * DAY;
+
+// Nota G: 1 otra vez, 2 difícil, 3 bien, 4 fácil. Devuelve la ficha nueva.
+function schedule(rec, G, now) {
+  const [S, Dif, , last, reps, lapses] = rec;
+  if (reps <= 0) {                                  // todavía aprendiendo
+    if (G === 1) return [0, 0, now + 60000, now, 0, lapses + 1];
+    const g = lapses > 0 && G > 2 ? 2 : G;
+    return [round2(W[g - 1]), round2(d0(g)), dueAfter(W[g - 1], now), now, 1, 0];
+  }
+  const t = Math.max(0, (now - last) / DAY);
+  const R = retr(t, S);
+  const D2 = clamp(W[7] * d0(3) + (1 - W[7]) * (Dif - W[6] * (G - 3)), 1, 10);
+  if (G === 1) {
+    const Sf = Math.min(S, W[11] * Math.pow(Dif, -W[12]) * (Math.pow(S + 1, W[13]) - 1) * Math.exp(W[14] * (1 - R)));
+    return [round2(Math.max(0.1, Sf)), round2(D2), now + 600000, now, reps + 1, lapses + 1];
+  }
+  const inc = Math.exp(W[8]) * (11 - Dif) * Math.pow(S, -W[9]) * (Math.exp(W[10] * (1 - R)) - 1)
+    * (G === 2 ? W[15] : 1) * (G === 4 ? W[16] : 1);
+  const S2 = S * (1 + inc);
+  return [round2(S2), round2(D2), dueAfter(S2, now), now, reps + 1, lapses];
+}
+const knownRec = now => [round2(W[3]), round2(d0(4)), dueAfter(W[3], now), now, 1, 0];
+
+function relDue(ts, now = Date.now()) {
+  const d = ts - now;
+  if (d <= 0) return 'ahora';
+  if (d < 3600000) return 'en ' + Math.max(1, Math.round(d / 60000)) + ' min';
+  const days = Math.round((dayStart(ts) - dayStart(now)) / DAY);
+  if (days <= 0) return 'en ' + Math.max(1, Math.round(d / 3600000)) + ' h';
+  if (days === 1) return 'mañana';
+  if (days < 30) return 'en ' + days + ' días';
+  if (days < 365) { const m = Math.round(days / 30); return 'en ' + m + plural(m, ' mes', ' meses'); }
+  return 'en ' + (days / 365).toFixed(1).replace('.', ',') + ' años';
+}
+function shortInterval(ts, now) {
+  const d = ts - now;
+  if (d < 3600000) return Math.max(1, Math.round(d / 60000)) + ' min';
+  const days = Math.max(1, Math.round((dayStart(ts) - dayStart(now)) / DAY));
+  if (days < 30) return days + plural(days, ' día', ' días');
+  if (days < 365) { const m = Math.round(days / 30); return m + plural(m, ' mes', ' meses'); }
+  return (days / 365).toFixed(1).replace('.', ',') + ' años';
+}
+
+// ============ sincronización con la cuenta (solo en la página publicada) ============
+// Cada persona guarda su progreso en data/users/<id>/: 64 documentos «cXX» con las
+// fichas y uno «meta» con los ajustes. Gana siempre la ficha repasada más tarde.
+const sync = { col: null, known: new Set(), dirty: new Map(), metaDirty: false, state: 'local', busy: false, timer: 0, hiddenAt: 0, retries: 0 };
+const SYNC_TEXT = {
+  local: 'El progreso se guarda en este navegador.',
+  syncing: 'Sincronizando con tu cuenta…',
+  ok: 'Progreso sincronizado con tu cuenta.',
+  error: 'Sin conexión con tu cuenta: por ahora se guarda en este navegador.',
+  off: 'No se pudo usar el guardado en tu cuenta: el progreso queda en este navegador.',
+};
+const SYNC_FATAL = ['revoked', 'not_granted', 'capability_disabled', 'capability_removed', 'quota_exceeded'];
+// Un fallo pasajero se reintenta pocas veces y con espera; uno definitivo apaga la sincronización.
+function syncFailed(e, again) {
+  const code = e && e.code;
+  if (SYNC_FATAL.includes(code)) { sync.col = null; setSyncState('off'); return; }
+  setSyncState('error');
+  if (sync.retries < 3 && code !== 'resource_exhausted' && code !== 'invalid_argument') {
+    sync.retries++;
+    setTimeout(again, 15000 + Math.random() * 15000);
+  }
+}
+function setSyncState(state) {
+  sync.state = state;
+  document.querySelectorAll('[data-sync]').forEach(el => { el.textContent = SYNC_TEXT[state]; });
+}
+function chunkOf(hz) {
+  let x = 2166136261;
+  for (let i = 0; i < hz.length; i++) { x ^= hz.charCodeAt(i); x = Math.imul(x, 16777619); }
+  return 'c' + ((x >>> 0) % 64).toString(16).padStart(2, '0');
+}
+function markDirty(hz) {
+  if (!sync.col) return;
+  const c = chunkOf(hz);
+  if (!sync.dirty.has(c)) sync.dirty.set(c, new Set());
+  sync.dirty.get(c).add(hz);
+  flushSoon();
+}
+function flushSoon() {
+  if (!sync.col) return;
+  clearTimeout(sync.timer);
+  sync.timer = setTimeout(flush, 1500);
+}
+async function flush() {
+  if (!sync.col || sync.busy) return;
+  sync.busy = true;
+  try {
+    while (sync.metaDirty || sync.dirty.size) {
+      if (sync.metaDirty) {
+        sync.metaDirty = false;
+        try { await sync.col.doc('meta').set(JSON.parse(JSON.stringify(meta))); }
+        catch (e) { sync.metaDirty = true; throw e; }
+      }
+      const next = sync.dirty.entries().next();
+      if (next.done) continue;
+      const [c, keys] = next.value;
+      sync.dirty.delete(c);
+      try {
+        if (sync.known.has(c)) {
+          const part = {};
+          for (const k of keys) if (cards[k]) part[k] = cards[k];
+          await sync.col.doc(c).update({ i: part });
+        } else {
+          const all = {};
+          for (const k in cards) if (chunkOf(k) === c) all[k] = cards[k];
+          await sync.col.doc(c).set({ v: 1, i: all });
+          sync.known.add(c);
+        }
+      } catch (e) {
+        const again = sync.dirty.get(c) || new Set();
+        keys.forEach(k => again.add(k));
+        sync.dirty.set(c, again);
+        if (e && e.code === 'invalid_argument' && sync.known.has(c)) { sync.known.delete(c); continue; }
+        throw e;
+      }
+    }
+    sync.retries = 0;
+    setSyncState('ok');
+  } catch (e) {
+    syncFailed(e, flush);
+  } finally {
+    sync.busy = false;
+  }
+}
+async function pull() {
+  if (!sync.col) return;
+  setSyncState('syncing');
+  try {
+    const snap = await withTimeout(sync.col.get(), 10000);
+    let remoteMeta = null;
+    const remote = {};
+    for (const doc of snap.docs) {
+      const body = doc.data() || {};
+      if (doc.id === 'meta') remoteMeta = body;
+      else if (/^c[0-9a-f]{2}$/.test(doc.id)) { sync.known.add(doc.id); Object.assign(remote, body.i || {}); }
+    }
+    const resetAt = Math.max(meta.resetAt || 0, (remoteMeta && remoteMeta.resetAt) || 0);
+    let changed = false;
+    for (const k in remote) {
+      const r = remote[k];
+      if (!validRec(r) || r[3] < resetAt) continue;
+      const l = cards[k];
+      if (!l || r[3] > l[3]) { cards[k] = r; changed = true; }
+    }
+    for (const k in cards) {
+      const l = cards[k];
+      if (l[3] < resetAt) { delete cards[k]; changed = true; continue; }
+      const r = remote[k];
+      if (!validRec(r) || l[3] > r[3]) {
+        const c = chunkOf(k);
+        if (!sync.dirty.has(c)) sync.dirty.set(c, new Set());
+        sync.dirty.get(c).add(k);
+      }
+    }
+    if (remoteMeta) {
+      if ((remoteMeta.updated || 0) > (meta.updated || 0)) {
+        for (const k of SETTINGS) if (k in remoteMeta) meta[k] = remoteMeta[k];
+        meta.updated = remoteMeta.updated;
+        changed = true;
+      } else if ((meta.updated || 0) > (remoteMeta.updated || 0)) {
+        sync.metaDirty = true;
+      }
+      const theirs = Array.isArray(remoteMeta.days) ? remoteMeta.days.filter(d => typeof d === 'string') : [];
+      const union = [...new Set([...meta.days, ...theirs])].sort().slice(-400);
+      if (union.length !== theirs.length) sync.metaDirty = true;
+      if (union.length !== meta.days.length) { meta.days = union; changed = true; }
+      const theirNew = +remoteMeta.newToday || 0;
+      if (remoteMeta.day === meta.day) {
+        if (theirNew > meta.newToday) { meta.newToday = theirNew; changed = true; }
+        else if (theirNew < meta.newToday) sync.metaDirty = true;
+      } else if (typeof remoteMeta.day === 'string' && remoteMeta.day > meta.day) {
+        meta.day = remoteMeta.day;
+        meta.newToday = theirNew;
+        changed = true;
+      } else {
+        sync.metaDirty = true;
+      }
+    } else {
+      sync.metaDirty = true;
+    }
+    if (meta.resetAt !== resetAt) { meta.resetAt = resetAt; sync.metaDirty = true; }
+    if (changed) { saveNow(); if (!session) render(true); }
+    await flush();
+    if (sync.state === 'syncing') setSyncState('ok');
+  } catch (e) {
+    syncFailed(e, pull);
+  }
+}
+async function attachSync(db, uid) {
+  sync.col = db.collection('data/users/' + uid);
+  await pull();
+}
+async function initRemote() {
+  const claude = window.claude;
+  if (!claude || typeof claude.use !== 'function') return;
+  initTts(claude);
+  try {
+    const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
+    if (!db || !user) return;
+    const uid = await user.id();
+    if (uid) await attachSync(db, uid);
+  } catch (e) { /* sin cuenta: queda el guardado local */ }
+}
+async function resetRemote() {
+  if (!sync.col) return;
+  sync.dirty.clear();
+  for (const c of [...sync.known]) {
+    try { await sync.col.doc(c).delete(); sync.known.delete(c); } catch (e) { /* se reintenta en la próxima sincronización */ }
+  }
+}
+
+// ============ estado de la sesión ============
+const APP = $('#app');
+const HERO = $('#hero');
+const dlg = $('#detail');
+let current = 'hoy';
+let session = null;
+let listCtl = null;
+const listState = { band: 0, kind: 'all', st: 'all', q: '' };
+
+function stats() {
+  const now = Date.now();
+  const st = { due: 0, nextDue: Infinity, learned: 0, byBand: new Array(D.bands.length + 1).fill(0), words: 0, chars: 0, pieces: 0 };
+  for (const it of ITEMS) {
+    const c = cards[it.h];
+    if (!c || c[4] < 0) continue;
+    st.learned++;
+    st.byBand[it.band]++;
+    if (it.kind === 0) st.pieces++;
+    if (it.kind === 1 || it.kind === 3) st.chars++;
+    if (it.kind === 2 || it.kind === 3) st.words++;
+    if (it.kind === 0 && !meta.pieces) continue;
+    if (c[2] <= now) st.due++;
+    else if (c[2] < st.nextDue) st.nextDue = c[2];
+  }
+  return st;
+}
+function nextNew(n, after = -1) {
+  const out = [];
+  for (let i = after + 1; i < ITEMS.length && out.length < n; i++) if (unseen(ITEMS[i])) out.push(ITEMS[i]);
+  return out;
+}
+function dueItems() {
+  const now = Date.now();
+  const out = [];
+  for (const it of ITEMS) {
+    const c = cards[it.h];
+    if (!c || c[4] < 0 || c[2] > now) continue;
+    if (it.kind === 0 && !meta.pieces) continue;
+    out.push(it);
+  }
+  out.sort((a, b) => cards[a.h][2] - cards[b.h][2]);
+  return out;
+}
+
+// ============ piezas de interfaz ============
+function pieceChip(ch, colorIdx) {
+  const t = BY_H.get(ch);
+  const hz = h('span', { class: 'chip-h c' + (colorIdx % 6), lang: 'zh-Hans', text: ch });
+  if (!t) return h('span', { class: 'chip static', title: 'Pieza menor, sin ficha propia' }, hz);
+  return h('button', { class: 'chip', type: 'button', onclick: () => openDetail(t) }, hz,
+    h('span', { class: 'chip-t' },
+      h('span', { class: 'chip-py', text: t.py }),
+      h('span', { class: 'chip-g', text: shortGloss(t, 1) })));
+}
+function miniButton(it) {
+  return h('button', { class: 'mini', type: 'button', lang: 'zh-Hans', title: it.py + ' · ' + shortGloss(it, 1), text: it.h, onclick: () => openDetail(it) });
+}
+function readingLine(it) {
+  const p = h('p', { class: 'reading', text: it.py || '—' });
+  if (it.x.r) p.append(h('span', { class: 'alt', text: 'también ' + it.x.r.join(', ') }));
+  return p;
+}
+function sensesList(it, max) {
+  const s = senses(it);
+  const list = h('ol', { class: 'senses' }, s.list.slice(0, max).map(t => h('li', { text: t })));
+  if (meta.lang === 'es' && s.lang === 'en' && list.firstChild) {
+    list.firstChild.append(h('span', { class: 'lang-tag', title: 'Todavía sin traducción al español', text: 'EN' }));
+  }
+  return list;
+}
+function infoBlock(it, opts) {
+  const full = !!opts.full;
+  const single = [...it.h].length === 1;
+  const info = h('div', { class: 'info' });
+  const strokeBadge = h('span', { class: 'badge', hidden: true });
+  info.append(h('div', { class: 'tags' },
+    h('span', { class: 'badge', text: KIND[it.kind] }),
+    it.kind === 0 ? null : h('span', { class: 'badge lv', text: levelLabel(it) }),
+    h('span', { class: 'badge', text: 'n.º ' + fmt(it.i + 1) }),
+    strokeBadge));
+  info.append(readingLine(it), sensesList(it, full ? 12 : 5));
+  const ahead = it.kind !== 0 && (it.level ? it.level > it.band : it.band < D.bands.length);
+  if (ahead && USED[it.i].length) {
+    info.append(h('p', { class: 'origin' }, 'Aparece en la etapa ' + D.bands[it.band - 1] + ' porque hace falta para escribir ',
+      h('span', { class: 'zh', lang: 'zh-Hans', text: ITEMS[USED[it.i][0]].h }), '.'));
+  }
+  if (full && senses(it).lang === 'es') {
+    info.append(h('p', { class: 'forms' }, h('span', {}, h('b', { text: 'En inglés: ' }), it.en.join('; '))));
+  }
+  if (it.x.f) {
+    info.append(h('div', { class: 'forms' }, it.x.f.slice(0, full ? 6 : 2).map(f =>
+      h('p', {}, h('b', { text: f[0] + '  ' }), f[1].slice(0, full ? 8 : 3).join('; ')))));
+  }
+  const parts = single ? leafList(it) : [...new Set([...it.h])];
+  if (parts.length) {
+    info.append(h('div', { class: 'sub' },
+      h('h3', { text: single ? 'Piezas' : 'Caracteres' }),
+      h('div', { class: 'chips' }, parts.map((ch, i) => pieceChip(ch, i)))));
+  }
+  if (single && it.x.e) {
+    const [type, hint, sem, pho] = it.x.e;
+    const label = { i: 'Ideograma', p: 'Pictograma', f: 'Pictofonético' }[type] || 'Origen';
+    const p = h('p', { class: 'origin' }, h('b', { text: label + '. ' }));
+    if (type === 'f') {
+      const bits = [];
+      if (sem) bits.push('Significado: ' + sem + (hint ? ' (' + hint + ')' : ''));
+      if (pho) bits.push('sonido: ' + pho);
+      p.append(bits.join(' · '));
+    } else if (hint) {
+      p.append(hint);
+    }
+    if (p.childNodes.length > 1) info.append(p);
+  } else if (single && !parts.length && it.kind !== 0) {
+    info.append(h('p', { class: 'origin', text: 'Se aprende entero: no se divide en piezas.' }));
+  }
+  const users = USED[it.i];
+  if (users.length) {
+    const show = users.slice(0, full ? 24 : 8).map(i => ITEMS[i]);
+    info.append(h('div', { class: 'sub' },
+      h('h3', { text: opts.learn ? 'Con esto vas a armar' : 'Se usa en' }),
+      h('div', { class: 'uses' }, show.map(miniButton),
+        users.length > show.length ? h('span', { class: 'more', text: 'y ' + fmt(users.length - show.length) + ' más' }) : null)));
+  }
+  const facts = [];
+  if (it.x.t) facts.push(['Tradicional', it.x.t]);
+  if (it.x.c) facts.push(['Clasificador', it.x.c.join(' ')]);
+  if (it.x.p) {
+    const ps = [...new Set(it.x.p.map(p => POS[p]).filter(Boolean))].slice(0, 3);
+    if (ps.length) facts.push(['Tipo', ps.join(', ')]);
+  }
+  if (full && it.x.q) facts.push(['Frecuencia', 'n.º ' + fmt(it.x.q)]);
+  if (it.x.o && !it.level) {
+    const [n, o] = it.x.o;
+    if (n || o) facts.push(['Lista', n ? 'HSK 3.0 de 2021, nivel ' + (n === 7 ? '7-9' : n) : 'HSK 2.0, nivel ' + o]);
+  }
+  if (facts.length) info.append(h('p', { class: 'facts' }, facts.map(([k, v]) => h('span', {}, k + ': ', h('b', { text: v })))));
+  return { info, strokeBadge };
+}
+function stageBar(stage, it) {
+  const bar = h('div', { class: 'stage-bar' });
+  if ([...it.h].length === 1 && window.HanziWriter) {
+    bar.append(
+      h('button', { class: 'btn btn-chip', type: 'button', onclick: () => stage.animate() }, icon('play'), 'Ver trazos'),
+      h('button', { class: 'btn btn-chip', type: 'button', onclick: () => stage.practice(true) }, icon('pencil'), 'Practicar'));
+  }
+  if (it.kind !== 0) bar.append(speakButton(it.h));
+  return bar;
+}
+function itemPanel(it, opts = {}) {
+  const { info, strokeBadge } = infoBlock(it, opts);
+  const stage = makeStage(it, {
+    onData: d => { strokeBadge.textContent = d.s.length + plural(d.s.length, ' trazo', ' trazos'); strokeBadge.hidden = false; },
+  });
+  (opts.inDialog ? dialogStages : liveStages).push(stage);
+  stage.el.insertBefore(stageBar(stage, it), stage.note);
+  if ([...it.h].length > 1) stage.note.textContent = 'Tocá un carácter para ver sus trazos.';
+  return h('section', { class: 'panel split' }, stage.el, info);
+}
+
+// ============ vista: Hoy ============
+function viewHoy() {
+  rollDay();
+  const st = stats();
+  const left = Math.max(0, meta.newPerDay - meta.newToday);
+  const upcoming = nextNew(6);
+  const n = Math.min(BATCH, upcoming.length, left || BATCH);
+
+  const review = h('section', { class: 'action' },
+    h('h2', { text: 'Repasar' }),
+    h('p', { class: 'big-num' }, fmt(st.due), h('span', { class: 'unit', text: plural(st.due, 'pendiente', 'pendientes') })),
+    st.due
+      ? h('a', { class: 'btn btn-primary', href: '#repasar', text: 'Repasar ahora' })
+      : h('p', { class: 'muted small', text: st.nextDue < Infinity ? 'Próximo repaso ' + relDue(st.nextDue) + '.' : 'Lo que aprendas vuelve acá justo antes de que se te olvide.' }));
+
+  const learn = h('section', { class: 'action' },
+    h('h2', { text: 'Aprender' }),
+    h('p', { class: 'big-num' }, fmt(meta.newToday), h('span', { class: 'unit', text: 'de ' + meta.newPerDay + ' nuevos hoy' })),
+    upcoming.length
+      ? h('a', { class: 'btn ' + (left ? 'btn-primary' : 'btn-ghost'), href: '#aprender', text: left ? 'Aprender ' + n + plural(n, ' nuevo', ' nuevos') : 'Aprender ' + n + ' más' })
+      : h('p', { class: 'muted small', text: 'Ya viste toda la lista.' }),
+    upcoming.length ? h('p', { class: 'next-up' }, 'Siguen:', upcoming.map(miniButton)) : null);
+
+  const run = streak();
+  const path = h('section', { class: 'path' },
+    h('h2', { text: 'Tu camino' }),
+    h('div', { class: 'tiles' },
+      h('div', { class: 'tile' }, h('b', { text: fmt(st.words) }), h('span', { text: 'palabras HSK' })),
+      h('div', { class: 'tile' }, h('b', { text: fmt(st.chars) }), h('span', { text: 'caracteres' })),
+      h('div', { class: 'tile' }, h('b', { text: fmt(st.pieces) }), h('span', { text: 'piezas' })),
+      h('div', { class: 'tile' }, h('b', { text: fmt(run) }), h('span', { text: plural(run, 'día seguido', 'días seguidos') }))),
+    h('ol', { class: 'bands' }, D.bands.map((name, b) => {
+      const total = D.counts[b + 1];
+      const got = st.byBand[b + 1];
+      return h('li', {}, h('a', { class: 'band', href: '#lista', onclick: () => { listState.band = b + 1; listState.q = ''; } },
+        h('span', { class: 'band-name', text: name }),
+        h('span', { class: 'bar' }, h('span', { class: 'bar-fill', style: 'width:' + (total ? (100 * got / total).toFixed(1) : 0) + '%' })),
+        h('span', { class: 'band-num', text: fmt(got) + ' / ' + fmt(total) })));
+    })),
+    h('p', { class: 'foot-note', text: 'Cada etapa incluye las palabras de ese nivel y las piezas y caracteres que hacen falta para escribirlas.' }));
+
+  const note = h('p', { class: 'foot-note', 'data-sync': '1', text: SYNC_TEXT[sync.state] });
+  return [st.learned ? null : HERO, h('div', { class: 'actions' }, review, learn), path, note];
+}
+
+// ============ vista: Aprender ============
+function startLearn() {
+  rollDay();
+  const left = Math.max(0, meta.newPerDay - meta.newToday);
+  const batch = nextNew(Math.min(BATCH, left || BATCH));
+  session = batch.length ? { type: 'learn', batch, idx: 0, learned: [], skipped: 0 } : null;
+}
+function learnStep(known) {
+  const s = session;
+  if (!s || s.type !== 'learn') return;
+  const it = s.batch[s.idx];
+  const now = Date.now();
+  if (known) {
+    setCard(it.h, knownRec(now));
+    if (s.skipped < 30) {                       // lo ya sabido no cuenta: entra otro en su lugar
+      const extra = nextNew(1, s.batch[s.batch.length - 1].i)[0];
+      if (extra) { s.batch.push(extra); s.skipped++; }
+    }
+  } else {
+    setCard(it.h, [0, 0, now, now, 0, 0]);
+    meta.newToday++;
+    touchCounters();
+    s.learned.push(it);
+  }
+  markStudied();
+  s.idx++;
+  if (s.idx < s.batch.length) { render(); return; }
+  if (s.learned.length) {
+    session = newReview(s.learned, true);
+    if (current === 'repasar') render(); else location.hash = 'repasar';
+  } else {
+    location.hash = 'hoy';
+  }
+}
+function viewLearn() {
+  const s = session;
+  const it = s.batch[s.idx];
+  const head = h('div', { class: 'session-head' },
+    h('a', { class: 'btn btn-quiet', href: '#hoy' }, icon('back'), 'Salir'),
+    h('span', { class: 'step', text: 'Nuevo ' + (s.idx + 1) + ' de ' + s.batch.length }),
+    h('span', { class: 'dots', 'aria-hidden': 'true' }, s.batch.map((_, i) => h('i', { class: i <= s.idx ? 'on' : '' }))));
+  const foot = h('div', { class: 'session-foot' },
+    h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => learnStep(true), text: 'Ya lo sabía' }),
+    h('button', { class: 'btn btn-primary', type: 'button', onclick: () => learnStep(false), text: s.idx + 1 < s.batch.length ? 'Siguiente' : 'Repasar lo nuevo' }));
+  return [head, itemPanel(it, { learn: true }), foot];
+}
+
+// ============ vista: Repasar ============
+function newReview(items, fresh) {
+  return { type: 'review', queue: items.slice(0, 100), more: Math.max(0, items.length - 100), fresh, done: 0, again: 0, revealed: false, mistakes: null };
+}
+function startReview() {
+  const due = dueItems();
+  session = due.length ? newReview(due, false) : null;
+}
+function canWrite(it) {
+  return meta.write && !!window.HanziWriter && (it.kind === 1 || it.kind === 3);
+}
+function reveal(mistakes) {
+  const s = session;
+  if (!s || s.type !== 'review' || s.revealed) return;
+  s.revealed = true;
+  s.mistakes = typeof mistakes === 'number' ? mistakes : null;
+  if (meta.autoAudio && s.queue[0].kind !== 0) speak(s.queue[0].h);
+  render();
+}
+function gradeCurrent(G) {
+  const s = session;
+  if (!s || s.type !== 'review' || !s.revealed) return;
+  const it = s.queue.shift();
+  const now = Date.now();
+  setCard(it.h, schedule(cards[it.h] || [0, 0, now, now, 0, 0], G, now));
+  markStudied();
+  if (G === 1) { s.again++; s.queue.splice(Math.min(3, s.queue.length), 0, it); }
+  else s.done++;
+  s.revealed = false;
+  s.mistakes = null;
+  if (!s.queue.length) session = { type: 'summary', done: s.done, again: s.again, fresh: s.fresh };
+  render();
+}
+function viewReview() {
+  const s = session;
+  const it = s.queue[0];
+  const now = Date.now();
+  const rec = cards[it.h] || [0, 0, now, now, 0, 0];
+  const head = h('div', { class: 'session-head' },
+    h('a', { class: 'btn btn-quiet', href: '#hoy' }, icon('back'), 'Salir'),
+    h('span', { class: 'step', text: (s.fresh ? 'Repaso de lo nuevo · ' : '') + 'quedan ' + s.queue.length }));
+
+  if (!s.revealed) {
+    if (canWrite(it)) {
+      const stage = makeStage(it, { neutral: true });
+      liveStages.push(stage);
+      stage.note.textContent = 'Escribilo de memoria.';
+      stage.loaded.then(() => {
+        if (session !== s || s.queue[0] !== it || s.revealed) return;
+        requestAnimationFrame(() => { if (!stage.quiz(false, n => reveal(n))) stage.note.textContent = 'No hay trazos para este carácter.'; });
+      });
+      const front = h('section', { class: 'panel' }, h('div', { class: 'front' }, readingLine(it), sensesList(it, 4), stage.el));
+      const foot = h('div', { class: 'session-foot' },
+        h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => reveal(99), text: 'No me acuerdo' }));
+      return [head, front, foot];
+    }
+    const stage = makeStage(it, { neutral: true });
+    liveStages.push(stage);
+    const front = h('section', { class: 'panel' }, h('div', { class: 'front' }, stage.el,
+      h('p', { class: 'prompt', text: '¿Cómo se lee y qué significa?' })));
+    const foot = h('div', { class: 'session-foot' },
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => reveal(), text: 'Mostrar respuesta' }));
+    return [head, front, foot];
+  }
+
+  let suggest = 0;
+  let verdict = null;
+  if (s.mistakes != null) {
+    suggest = s.mistakes === 0 ? 3 : s.mistakes <= 2 ? 2 : 1;
+    verdict = h('p', { class: 'prompt', text: s.mistakes >= 99 ? 'Miralo de nuevo y probá los trazos.' : s.mistakes ? s.mistakes + plural(s.mistakes, ' error al escribirlo.', ' errores al escribirlo.') : 'Lo escribiste sin errores.' });
+  }
+  const labels = ['', 'Otra vez', 'Difícil', 'Bien', 'Fácil'];
+  const grades = h('div', { class: 'grades' }, [1, 2, 3, 4].map(G =>
+    h('button', { class: 'grade g' + G + (G === suggest ? ' suggest' : ''), type: 'button', onclick: () => gradeCurrent(G) },
+      h('b', { text: labels[G] }),
+      h('span', { text: shortInterval(schedule(rec, G, now)[2], now) }))));
+  return [head, itemPanel(it, {}), verdict, grades];
+}
+function viewSummary() {
+  const s = session;
+  const st = stats();
+  const left = Math.max(0, meta.newPerDay - meta.newToday);
+  const canLearn = nextNew(1).length > 0;
+  return [h('section', { class: 'panel summary' },
+    h('h1', { text: s.fresh ? 'Ya son tuyos' : 'Sesión terminada' }),
+    h('div', { class: 'tiles' },
+      h('div', { class: 'tile' }, h('b', { text: fmt(s.done) }), h('span', { text: plural(s.done, 'ficha repasada', 'fichas repasadas') })),
+      h('div', { class: 'tile' }, h('b', { text: fmt(s.again) }), h('span', { text: plural(s.again, 'repetición', 'repeticiones') })),
+      h('div', { class: 'tile' }, h('b', { text: fmt(st.learned) }), h('span', { text: 'ítems aprendidos' }))),
+    h('p', { class: 'muted', text: st.due ? 'Quedan ' + fmt(st.due) + ' para repasar.' : st.nextDue < Infinity ? 'Próximo repaso ' + relDue(st.nextDue) + '.' : '' }),
+    h('div', { class: 'session-foot' },
+      st.due ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => { startReview(); render(); }, text: 'Seguir repasando' }) : null,
+      canLearn ? h('a', { class: 'btn ' + (st.due || !left ? 'btn-ghost' : 'btn-primary'), href: '#aprender', text: left ? 'Aprender más' : 'Aprender ' + BATCH + ' más' }) : null,
+      h('a', { class: 'btn btn-ghost', href: '#hoy', text: 'Volver a Hoy' })))];
+}
+
+// ============ vista: Lista ============
+function stateOf(it) {
+  const c = cards[it.h];
+  if (!c || c[4] < 0) return ['', 'Sin aprender'];
+  return c[4] === 0 ? ['learning', 'Recién visto'] : ['known', 'Aprendido'];
+}
+function rowFor(it) {
+  const [cls, label] = stateOf(it);
+  return h('li', {}, h('button', { class: 'row', type: 'button', 'data-i': it.i, onclick: () => openDetail(it) },
+    h('span', { class: 'row-pos', text: fmt(it.i + 1) }),
+    h('span', { class: 'row-h', lang: 'zh-Hans', text: it.h }),
+    h('span', { class: 'row-main' }, h('span', { class: 'row-py', text: it.py }), h('span', { class: 'row-gloss', text: shortGloss(it, 3) })),
+    h('span', { class: 'badge' + (it.level ? ' lv' : ''), text: it.level ? D.bands[it.level - 1] : it.kind === 0 ? 'Pieza' : 'Extra' }),
+    h('span', { class: 'dot ' + cls, title: label })));
+}
+function viewLista() {
+  const opt = (value, text) => h('option', { value, text });
+  const bandSel = h('select', { id: 'f-band' }, opt('0', 'Todas'), D.bands.map((b, i) => opt(String(i + 1), b)));
+  const kindSel = h('select', { id: 'f-kind' }, opt('all', 'Todo'), opt('p', 'Piezas'), opt('c', 'Caracteres'), opt('w', 'Palabras'));
+  const stSel = h('select', { id: 'f-state' }, opt('all', 'Todo'), opt('new', 'Sin aprender'), opt('seen', 'Aprendido'));
+  const search = h('input', { id: 'f-q', type: 'search', placeholder: '好, hao, good…', autocomplete: 'off', spellcheck: 'false' });
+  bandSel.value = String(listState.band);
+  kindSel.value = listState.kind;
+  stSel.value = listState.st;
+  search.value = listState.q;
+
+  const rows = h('ol', { class: 'rows' });
+  const count = h('p', { class: 'muted small' });
+  const empty = h('p', { class: 'empty', hidden: true, text: 'Nada coincide con esa búsqueda. Probá con el carácter, el pinyin sin tonos o el significado.' });
+  const sentinel = h('div', { 'aria-hidden': 'true' });
+  let matches = [];
+  let shown = 0;
+
+  function more() {
+    const frag = document.createDocumentFragment();
+    const end = Math.min(matches.length, shown + 80);
+    for (; shown < end; shown++) frag.append(rowFor(ITEMS[matches[shown]]));
+    rows.append(frag);
+  }
+  function refresh() {
+    const q = plain(listState.q.trim());
+    const qJoined = q.replace(/\s+/g, '');
+    const tiers = [[], [], [], [], []];
+    matches = [];
+    for (const it of ITEMS) {
+      if (listState.band && it.band !== listState.band) continue;
+      if (listState.kind === 'p' && it.kind !== 0) continue;
+      if (listState.kind === 'c' && it.kind !== 1 && it.kind !== 3) continue;
+      if (listState.kind === 'w' && it.kind !== 2 && it.kind !== 3) continue;
+      if (listState.st !== 'all' && (listState.st === 'new') !== unseen(it)) continue;
+      if (q) {
+        const tier = searchTier(it, q, qJoined);
+        if (tier >= 0) tiers[tier].push(it.i);
+      } else {
+        matches.push(it.i);
+      }
+    }
+    if (q) matches = [].concat(...tiers);
+    rows.replaceChildren();
+    shown = 0;
+    more();
+    rows.hidden = !matches.length;
+    empty.hidden = !!matches.length;
+    count.textContent = fmt(matches.length) + plural(matches.length, ' ítem', ' ítems') + (q ? ', primero las coincidencias más directas' : ', en el orden en que se aprenden');
+  }
+  let timer = 0;
+  bandSel.addEventListener('change', () => { listState.band = +bandSel.value; refresh(); });
+  kindSel.addEventListener('change', () => { listState.kind = kindSel.value; refresh(); });
+  stSel.addEventListener('change', () => { listState.st = stSel.value; refresh(); });
+  search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { listState.q = search.value; refresh(); }, 140); });
+
+  const io = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting) && shown < matches.length) more(); }, { rootMargin: '700px' });
+  io.observe(sentinel);
+  const syncDots = () => {
+    rows.querySelectorAll('.row').forEach(row => {
+      const [cls, label] = stateOf(ITEMS[+row.dataset.i]);
+      const dot = row.lastChild;
+      dot.className = 'dot ' + cls;
+      dot.title = label;
+    });
+  };
+  listCtl = { io, refresh, syncDots };
+  refresh();
+
+  const field = (label, control, cls) => h('label', { class: 'field' + (cls ? ' ' + cls : '') }, label, control);
+  return [
+    h('div', { class: 'filters' }, field('Etapa', bandSel), field('Tipo', kindSel), field('Estado', stSel), field('Buscar', search, 'search')),
+    count, rows, empty, sentinel,
+  ];
+}
+
+// ============ vista: Ajustes ============
+function viewAjustes() {
+  const opt = (value, text) => h('option', { value: String(value), text });
+  const esCount = Object.keys(ES).length;
+
+  const lang = h('select', { id: 'set-lang' }, opt('es', 'Español, con inglés donde falte'), opt('en', 'Inglés'));
+  lang.value = meta.lang;
+  lang.addEventListener('change', () => { meta.lang = lang.value; touchMeta(); });
+
+  const perDay = h('select', { id: 'set-new' }, [5, 10, 15, 20, 30, 50].map(n => opt(n, n + ' por día')));
+  perDay.value = String(meta.newPerDay);
+  perDay.addEventListener('change', () => { meta.newPerDay = +perDay.value; touchMeta(); });
+
+  const check = (id, key, label) => {
+    const box = h('input', { id, type: 'checkbox' });
+    box.checked = !!meta[key];
+    box.addEventListener('change', () => { meta[key] = box.checked; touchMeta(); });
+    return h('label', { class: 'check' }, box, h('span', { text: label }));
+  };
+
+  // punto de partida
+  const start = h('select', { id: 'set-start' }, opt(0, 'Elegí un nivel'), D.bands.slice(0, 6).map((b, i) => opt(i + 1, 'Ya sé todo hasta ' + b)));
+  const startMsg = h('div', { class: 'inline' });
+  start.addEventListener('change', () => {
+    const lvl = +start.value;
+    startMsg.replaceChildren();
+    if (!lvl) return;
+    const n = ITEMS.filter(it => it.band <= lvl && unseen(it)).length;
+    if (!n) { startMsg.append(h('span', { class: 'muted small', text: 'Esas etapas ya están completas.' })); return; }
+    startMsg.append(
+      h('span', { class: 'small', text: 'Se marcan ' + fmt(n) + ' ítems como sabidos y vuelven a repaso de a poco.' }),
+      h('button', { class: 'btn btn-chip', type: 'button', text: 'Marcar ' + fmt(n), onclick: () => {
+        const now = Date.now();
+        let k = 0;
+        for (const it of ITEMS) {
+          if (it.band <= lvl && unseen(it)) { setCard(it.h, [60, 5, dayStart(now) + (21 + (k % 70)) * DAY, now, 1, 0]); k++; }
+        }
+        saveNow();
+        startMsg.replaceChildren(h('span', { class: 'status', text: 'Listo: ' + fmt(k) + ' ítems marcados.' }));
+        start.value = '0';
+      } }));
+  });
+
+  // copia de seguridad
+  const io = h('textarea', { id: 'set-io', rows: '3', placeholder: 'Pegá acá una copia para importarla', spellcheck: 'false' });
+  const ioMsg = h('span', { class: 'small muted' });
+  const exportBtn = h('button', { class: 'btn btn-chip', type: 'button', text: 'Copiar mi progreso', onclick: () => {
+    const text = JSON.stringify({ app: 'hanzi-por-piezas', v: 1, cards, meta });
+    io.value = text;
+    const fallback = () => { io.focus(); io.select(); ioMsg.textContent = 'Quedó en el cuadro: copialo desde ahí.'; };
+    try { navigator.clipboard.writeText(text).then(() => { ioMsg.textContent = 'Copiado al portapapeles.'; }, fallback); } catch (e) { fallback(); }
+  } });
+  const importBtn = h('button', { class: 'btn btn-chip', type: 'button', text: 'Importar', onclick: () => {
+    let data = null;
+    try { data = JSON.parse(io.value); } catch (e) { data = null; }
+    if (!data || typeof data.cards !== 'object' || !data.cards) { ioMsg.textContent = 'Eso no parece una copia de Hanzi por piezas.'; return; }
+    let n = 0;
+    for (const k in data.cards) {
+      const r = data.cards[k];
+      if (!validRec(r) || !BY_H.has(k)) continue;
+      if (!cards[k] || r[3] > cards[k][3]) { setCard(k, r.slice(0, 6)); n++; }
+    }
+    saveNow();
+    ioMsg.textContent = n ? 'Se importaron ' + fmt(n) + ' fichas.' : 'No había nada más nuevo que lo que ya tenés.';
+  } });
+
+  // reinicio
+  const resetBox = h('div', { class: 'inline' });
+  const askReset = () => {
+    resetBox.replaceChildren(
+      h('span', { class: 'small', text: 'Se borra todo tu progreso, acá y en tu cuenta. No se puede deshacer.' }),
+      h('button', { class: 'btn btn-chip btn-danger', type: 'button', text: 'Sí, borrar todo', onclick: async () => {
+        cards = {};
+        meta.resetAt = Date.now();
+        meta.newToday = 0;
+        meta.days = [];
+        session = null;
+        saveNow();
+        await resetRemote();
+        touchMeta();
+        render();
+      } }),
+      h('button', { class: 'btn btn-chip', type: 'button', text: 'Cancelar', onclick: drawReset }));
+  };
+  function drawReset() {
+    resetBox.replaceChildren(h('button', { class: 'btn btn-chip btn-danger', type: 'button', text: 'Reiniciar progreso', onclick: askReset }));
+  }
+  drawReset();
+
+  const field = (label, control) => h('label', { class: 'field' }, label, control);
+  const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', text });
+  return [h('div', { class: 'settings' },
+    h('section', { class: 'card' },
+      h('h2', { text: 'Estudio' }),
+      field('Idioma de los significados', lang),
+      h('p', { text: 'Hay traducción al español para ' + fmt(esCount) + ' de ' + fmt(ITEMS.length) + ' ítems. Los que faltan se muestran en inglés, marcados con EN.' }),
+      field('Ítems nuevos', perDay),
+      check('set-pieces', 'pieces', 'Repasar también las piezas'),
+      check('set-write', 'write', 'Repasar los caracteres escribiéndolos de memoria'),
+      check('set-audio', 'autoAudio', 'Reproducir el audio al mostrar la respuesta')),
+    h('section', { class: 'card' },
+      h('h2', { text: 'Punto de partida' }),
+      h('p', { text: 'Si ya estudiaste chino, salteá las etapas que conocés. Lo salteado igual vuelve a repaso, repartido en las próximas semanas.' }),
+      field('Nivel que ya sabés', start), startMsg),
+    h('section', { class: 'card' },
+      h('h2', { text: 'Tu progreso' }),
+      h('p', { class: 'status', 'data-sync': '1', text: SYNC_TEXT[sync.state] }),
+      h('div', { class: 'inline' }, exportBtn, importBtn, ioMsg),
+      field('Copia de seguridad', io),
+      resetBox),
+    h('section', { class: 'card' },
+      h('h2', { text: 'Datos y licencias' }),
+      h('ul', { class: 'credits' },
+        h('li', {}, 'Vocabulario y niveles HSK 3.0 (temario 2026): ', link('https://github.com/drkameleon/complete-hsk-vocabulary', 'complete-hsk-vocabulary'), ', licencia MIT.'),
+        h('li', {}, 'Definiciones en inglés: ', link('https://cc-cedict.org/', 'CC-CEDICT'), ', CC BY-SA 4.0.'),
+        h('li', {}, 'Piezas, etimología y trazos: ', link('https://github.com/skishore/makemeahanzi', 'Make Me a Hanzi'), ' (LGPL para el diccionario; Arphic Public License para los trazos).'),
+        h('li', {}, 'Animación y práctica de trazos: ', link('https://hanziwriter.org/', 'Hanzi Writer'), ', licencia MIT.'),
+        h('li', {}, 'Repaso espaciado: algoritmo ', link('https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm', 'FSRS-4.5'), '.'),
+        h('li', {}, 'Orden por piezas y código: ', link('https://github.com/mauroemartinez', 'github.com/mauroemartinez'), '. Lista generada el ' + D.built + '.'))))];
+}
+
+// ============ detalle ============
+const dlgStack = [];
+function detailContent(it) {
+  const c = cards[it.h];
+  const seen = c && c[4] >= 0;
+  const text = !seen ? 'Todavía no lo aprendiste.' : c[4] === 0 ? 'Recién visto: falta el primer repaso.' : 'Próximo repaso ' + relDue(c[2]) + '.';
+  const action = h('div', { class: 'inline' });
+  const redraw = () => showDetail(it);
+  if (!seen) {
+    action.append(h('button', { class: 'btn btn-chip', type: 'button', text: 'Ya lo sé', onclick: () => { setCard(it.h, knownRec(Date.now())); redraw(); } }));
+  } else {
+    const forget = h('button', { class: 'btn btn-chip', type: 'button', text: 'Olvidar', onclick: () => {
+      if (forget.dataset.armed) { setCard(it.h, [0, 0, 0, Date.now(), -1, 0]); redraw(); return; }
+      forget.dataset.armed = '1';
+      forget.classList.add('btn-danger');
+      forget.textContent = 'Confirmar: volver a aprenderlo';
+    } });
+    action.append(forget);
+  }
+  return [itemPanel(it, { full: true, inDialog: true }), h('div', { class: 'state-line' }, h('span', { text: text }), action)];
+}
+function showDetail(it) {
+  dialogStages.forEach(s => s.stop());
+  dialogStages.length = 0;
+  dlg._item = it;
+  $('#detail-title').textContent = it.h + ' · ' + KIND[it.kind];
+  $('#detail-back').hidden = !dlgStack.length;
+  const body = $('#detail-body');
+  body.replaceChildren(...detailContent(it));
+  body.scrollTop = 0;
+}
+function openDetail(it) {
+  if (!it) return;
+  if (dlg.open) { if (dlg._item && dlg._item !== it) dlgStack.push(dlg._item); }
+  else dlgStack.length = 0;
+  showDetail(it);
+  if (!dlg.open) dlg.showModal();
+}
+$('#detail-close').addEventListener('click', () => dlg.close());
+$('#detail-back').addEventListener('click', () => { const prev = dlgStack.pop(); if (prev) showDetail(prev); });
+dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+dlg.addEventListener('close', () => {
+  dialogStages.forEach(s => s.stop());
+  dialogStages.length = 0;
+  $('#detail-body').replaceChildren();
+  if (session) return;
+  if (current === 'lista' && listCtl) listCtl.syncDots(); else if (current === 'hoy') render(true);
+});
+
+// ============ ruteo y arranque ============
+function render(keepScroll) {
+  liveStages.forEach(s => s.stop());
+  liveStages.length = 0;
+  if (listCtl) { listCtl.io.disconnect(); listCtl = null; }
+  const tab = current === 'lista' || current === 'ajustes' ? current : 'hoy';
+  document.querySelectorAll('[data-nav]').forEach(a => {
+    if (a.dataset.nav === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  let nodes;
+  if (current === 'lista') nodes = viewLista();
+  else if (current === 'ajustes') nodes = viewAjustes();
+  else if (session && session.type === 'learn') nodes = viewLearn();
+  else if (session && session.type === 'review') nodes = viewReview();
+  else if (session && session.type === 'summary') nodes = viewSummary();
+  else nodes = viewHoy();
+  APP.replaceChildren(...nodes.filter(Boolean));
+  if (!keepScroll) window.scrollTo(0, 0);
+}
+function route() {
+  const name = (location.hash || '#hoy').slice(1) || 'hoy';
+  if (dlg.open) dlg.close();
+  if (name === 'aprender') {
+    if (!session || session.type !== 'learn') startLearn();
+  } else if (name === 'repasar') {
+    if (!session || (session.type !== 'review' && session.type !== 'summary')) startReview();
+  } else {
+    session = null;
+  }
+  if ((name === 'aprender' || name === 'repasar') && !session) { location.replace('#hoy'); return; }
+  current = ['lista', 'ajustes', 'aprender', 'repasar'].includes(name) ? name : 'hoy';
+  render();
+}
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || dlg.open || !session) return;
+  const tag = e.target && e.target.tagName;
+  if (tag && /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(tag)) return;
+  if (session.type === 'learn' && e.key === 'Enter') { e.preventDefault(); learnStep(false); }
+  else if (session.type === 'review' && !session.revealed && (e.key === ' ' || e.key === 'Enter') && !canWrite(session.queue[0])) { e.preventDefault(); reveal(); }
+  else if (session.type === 'review' && session.revealed && e.key >= '1' && e.key <= '4') { e.preventDefault(); gradeCurrent(+e.key); }
+});
+window.addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { saveNow(); sync.hiddenAt = Date.now(); if (sync.col) flush(); }
+  else if (sync.col && sync.hiddenAt && Date.now() - sync.hiddenAt > 300000) pull();
+});
+
+function upgradeHero() {
+  HERO.querySelectorAll('.cell[data-ch]').forEach(cell => {
+    const ch = cell.dataset.ch;
+    strokesFor(ch).then(d => {
+      if (!d) return;
+      const it = BY_H.get(ch);
+      const leaves = it ? leafList(it) : [];
+      const color = cell.dataset.pieces
+        ? i => (d.g[i] >= 0 && d.g[i] < leaves.length ? pieceVar(d.g[i]) : 'var(--ink)')
+        : () => pieceVar(+cell.dataset.color);
+      cell.replaceChildren(glyphSvg(d, color));
+    });
+  });
+}
+async function boot() {
+  try {
+    D = await loadGlobal('data.js', 'HP_DATA');
+  } catch (e) {
+    $('#boot-msg').textContent = 'No se pudo cargar la lista. Revisá la conexión y recargá la página.';
+    return;
+  }
+  ES = await loadGlobal('es.js', 'HP_ES').catch(() => ({}));
+  decode();
+  loadLocal();
+  rollDay();
+  initAudio();
+  upgradeHero();
+  window.HP = { items: ITEMS, cards: () => cards, meta: () => meta, schedule, attachSync, sync, render };
+  window.addEventListener('hashchange', route);
+  route();
+  initRemote();
+}
+boot();
+})();
