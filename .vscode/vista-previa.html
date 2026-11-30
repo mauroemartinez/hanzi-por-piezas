@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hanzi por piezas · vista previa</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px/1.5 system-ui, sans-serif; background: Canvas; color: CanvasText; }
+  main { max-width: 34rem; padding: 24px; }
+  h1 { font-size: 1.2rem; margin: 0 0 8px; }
+  p { margin: 0 0 12px; }
+  code { font: .95em ui-monospace, Consolas, monospace; padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, CanvasText 10%, transparent); }
+  #off { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hanzi por piezas</h1>
+  <p id="wait">Abriendo <a href="http://localhost:8765/">localhost:8765</a>…</p>
+  <div id="off">
+    <p>El servidor local está apagado. Prendelo desde una terminal en la raíz del proyecto:</p>
+    <p><code>python -I build/serve.py</code></p>
+    <p>Esta pestaña entra sola apenas responda.</p>
+  </div>
+</main>
+<script>
+// Este archivo solo existe para abrir la vista previa dentro de VS Code:
+// .vscode/settings.json lo asocia al navegador integrado, y de acá salta a la
+// página servida por build/serve.py en cuanto el servidor contesta.
+const URL_APP = 'http://localhost:8765/';
+async function probar() {
+  try {
+    await fetch(URL_APP, { mode: 'no-cors', cache: 'no-store' });
+    location.replace(URL_APP);
+  } catch (e) {
+    document.getElementById('wait').style.display = 'none';
+    document.getElementById('off').style.display = 'block';
+    setTimeout(probar, 1500);
+  }
+}
+probar();
+</script>
+</body>
+</html>

@@ -5,8 +5,10 @@
 'use strict';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
+const HW_URL = 'https://cdn.jsdelivr.net/npm/hanzi-writer@3.5.0/dist/hanzi-writer.min.js';
 const DAY = 86400000;
 const BATCH = 5;
+const WEEKDAY = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const KIND = ['Pieza', 'Carácter', 'Palabra', 'Carácter'];
 const IDS_OPS = new Set('⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻');
 const POS = {
@@ -25,6 +27,13 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const round2 = x => Math.round(x * 100) / 100;
 const plural = (n, one, many) => (n === 1 ? one : many);
 const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
 
 function append(el, kids) {
   for (const k of kids) {
@@ -61,6 +70,7 @@ const ICONS = {
   pencil: ['M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4', false],
   sound: ['M4 9.5v5h3.5L12 18V6L7.5 9.5H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11', false],
   back: ['M14.5 5.5L8 12l6.5 6.5', false],
+  undo: ['M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11', false],
 };
 function icon(name, extra) {
   const [d, filled] = ICONS[name];
@@ -68,6 +78,8 @@ function icon(name, extra) {
   svg.append(svgEl('path', { d }));
   return svg;
 }
+// Atajo de teclado dibujado sobre un botón; solo se ve donde hay teclado y mouse.
+const keyHint = key => h('kbd', { class: 'kbd', 'aria-hidden': 'true', text: key });
 function withTimeout(promise, ms) {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject({ code: 'timeout' }), ms);
@@ -105,6 +117,7 @@ async function loadGlobal(url, name) {
 
 let D = null;            // datos crudos
 let ES = {};             // glosas en español (parciales)
+let ES_E = {};           // pistas de etimología en español (parciales)
 let ITEMS = [];          // currículo en orden
 let BY_H = new Map();    // hanzi -> ítem
 let USED = [];           // índice -> ítems que lo usan
@@ -140,8 +153,12 @@ function senses(it) {
 }
 const shortGloss = (it, n = 2) => senses(it).list.slice(0, n).join('; ');
 const levelLabel = it => (it.level ? D.bands[it.level - 1] : 'Extra');
+// Pista de etimología, en español si está traducida.
+const hintOf = it => (it.x.e ? (meta.lang === 'es' && ES_E[it.h]) || it.x.e[1] : '');
+
 // Búsqueda: 0 coincide el hanzi, 1 pinyin exacto, 2 empieza igual, 3 pinyin lo contiene,
-// 4 aparece en el significado; -1 no coincide. El pinyin se compara sin tonos.
+// 4 aparece en el significado; -1 no coincide. El pinyin se compara sin tonos, salvo
+// que se escriban con número («hao3», «ni3hao3»); «v» vale por «ü» («nv» encuentra 女).
 function searchKeys(it) {
   if (it._s) return it._s;
   let py = it.py;
@@ -151,16 +168,74 @@ function searchKeys(it) {
   const main = plain(it.py).replace(/\s+/g, '');
   return (it._s = { py, joined: py.replace(/\s+/g, ''), main, gloss: plain(it.en.join(' ') + ' ' + (ES[it.h] || '')) });
 }
-function searchTier(it, q, qJoined) {
-  if (it.h.includes(q)) return 0;
+const TONE_MARK = { '̄': 1, '́': 2, '̌': 3, '̀': 4 };
+function toneMap(py) {           // «hǎo kàn» -> letras «haokan» y, letra por letra, el tono que lleva encima
+  let letters = '';
+  const tones = [];
+  for (const ch of py.normalize('NFD').toLowerCase()) {
+    if (TONE_MARK[ch]) { if (tones.length) tones[tones.length - 1] = TONE_MARK[ch]; }
+    else if (ch >= 'a' && ch <= 'z') { letters += ch; tones.push(0); }
+  }
+  return { letters, tones };
+}
+function toneQuery(py) {         // «ni3hao» -> [['ni', 3], ['hao', -1]]; null si no trae tonos con número
+  if (!/^(?:[a-z]+[0-5])+[a-z]*$/.test(py)) return null;
+  const segs = [];
+  const rest = py.replace(/([a-z]+)([0-5])/g, (_, s, n) => { segs.push([s, +n]); return ''; });
+  if (rest) segs.push([rest, -1]);
+  return segs;
+}
+function toneMatch(map, segs) {  // 0 no coincide; 1 es toda la lectura; 2 está al principio; 3 está adentro
+  const want = segs.map(s => s[0]).join('');
+  let best = 0;
+  for (let at = map.letters.indexOf(want); at >= 0 && best !== 1; at = map.letters.indexOf(want, at + 1)) {
+    let pos = at;
+    let ok = true;
+    for (const [s, tone] of segs) {
+      if (tone >= 0) {             // una sílaba lleva una sola marca; el tono neutro (0 o 5), ninguna
+        let found = 0;
+        let marks = 0;
+        for (let i = pos; i < pos + s.length; i++) if (map.tones[i]) { found = map.tones[i]; marks++; }
+        if (tone === 0 || tone === 5 ? marks !== 0 : marks !== 1 || found !== tone) { ok = false; break; }
+      }
+      pos += s.length;
+    }
+    if (!ok) continue;
+    const tier = at > 0 ? 3 : want.length === map.letters.length ? 1 : 2;
+    if (!best || tier < best) best = tier;
+  }
+  return best;
+}
+function toneTier(it, segs) {
+  const maps = it._t || (it._t = [it.py].concat(it.x.f ? it.x.f.map(f => f[0]) : [], it.x.r || []).map(toneMap));
+  const main = toneMatch(maps[0], segs);
+  if (main) return main;
+  for (let i = 1; i < maps.length; i++) if (toneMatch(maps[i], segs)) return 3;
+  return 0;
+}
+function searchQuery(text) {
+  const q = plain(text.trim());
+  const py = q.replace(/\s+/g, '').replace(/([ln])v/g, '$1u');
+  return { q, py, tones: toneQuery(py) };
+}
+function searchTier(it, s) {
+  if (it.h.includes(s.q)) return 0;
   const k = searchKeys(it);
-  if (k.main === qJoined) return 1;
-  if (k.main.startsWith(qJoined)) return 2;
-  if (k.py.includes(q) || k.joined.includes(qJoined)) return 3;
-  return k.gloss.includes(q) ? 4 : -1;
+  if (s.tones) return toneTier(it, s.tones) || (k.gloss.includes(s.q) ? 4 : -1);
+  if (k.main === s.py) return 1;
+  if (k.main.startsWith(s.py)) return 2;
+  if (k.py.includes(s.q) || k.joined.includes(s.py)) return 3;
+  return k.gloss.includes(s.q) ? 4 : -1;
 }
 
 // ============ trazos ============
+// Hanzi Writer se pide aparte y sin frenar el arranque: si el CDN tarda o no hay
+// conexión, la página funciona igual y solo faltan la animación y la práctica.
+const hw = { state: 'loading', wait: null };
+hw.wait = (window.HanziWriter ? Promise.resolve() : loadJsFile(HW_URL))
+  .then(() => !!window.HanziWriter, () => false)
+  .then(ok => { hw.state = ok ? 'ready' : 'failed'; return ok; });
+
 const shardCache = new Map();
 const shardWait = new Map();
 window.HP_STROKES = (n, data) => {
@@ -387,10 +462,78 @@ function loadLocal() {
   if (m && typeof m === 'object') meta = Object.assign(defaultMeta(), m);
   if (!Array.isArray(meta.days)) meta.days = [];
 }
-function saveNow() { clearTimeout(saveTimer); lsSet(LS_CARDS, cards); lsSet(LS_META, meta); }
+function saveNow() { clearTimeout(saveTimer); saveTimer = 0; lsSet(LS_CARDS, cards); lsSet(LS_META, meta); }
 function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
+// Al salir se escribe solo lo que quedó pendiente: una pestaña vieja que no cambió nada
+// no tiene que pisar lo que guardó otra.
+function savePending() { if (saveTimer) saveNow(); }
 function setCard(hz, rec) { cards[hz] = rec; saveSoon(); markDirty(hz); }
 const SETTINGS = ['lang', 'newPerDay', 'autoAudio', 'pieces', 'write'];
+
+// Dos copias del progreso (la de la cuenta, o la que guardó otra pestaña) se combinan siempre
+// igual: gana la ficha repasada más tarde y no sobrevive nada anterior al último reinicio.
+// Devuelven [cambió algo acá, qué hay acá más nuevo que allá].
+function mergeCards(theirs, resetAt) {
+  let changed = false;
+  const ahead = [];
+  for (const k in theirs) {
+    const r = theirs[k];
+    if (!validRec(r) || r[3] < resetAt) continue;
+    const l = cards[k];
+    if (!l || r[3] > l[3]) { cards[k] = r; changed = true; }
+  }
+  for (const k in cards) {
+    const l = cards[k];
+    if (l[3] < resetAt) { delete cards[k]; changed = true; continue; }
+    const r = theirs[k];
+    if (!validRec(r) || l[3] > r[3]) ahead.push(k);
+  }
+  return [changed, ahead];
+}
+function mergeMeta(their) {
+  let changed = false;
+  let ahead = false;
+  if ((their.updated || 0) > (meta.updated || 0)) {
+    for (const k of SETTINGS) if (k in their) meta[k] = their[k];
+    meta.updated = their.updated;
+    changed = true;
+  } else if ((meta.updated || 0) > (their.updated || 0)) {
+    ahead = true;
+  }
+  const theirs = Array.isArray(their.days) ? their.days.filter(d => typeof d === 'string') : [];
+  const union = [...new Set([...meta.days, ...theirs])].sort().slice(-400);
+  if (union.length !== theirs.length) ahead = true;
+  if (union.length !== meta.days.length) { meta.days = union; changed = true; }
+  const theirNew = +their.newToday || 0;
+  if (their.day === meta.day) {
+    if (theirNew > meta.newToday) { meta.newToday = theirNew; changed = true; }
+    else if (theirNew < meta.newToday) ahead = true;
+  } else if (typeof their.day === 'string' && their.day > meta.day) {
+    meta.day = their.day;
+    meta.newToday = theirNew;
+    changed = true;
+  } else {
+    ahead = true;
+  }
+  return [changed, ahead];
+}
+// Otra pestaña con la página abierta guarda en el mismo lugar. Cuando lo hace, o al volver
+// a esta, se toma de lo guardado lo que sea más nuevo en vez de pisarlo en el próximo guardado.
+function adoptStored() {
+  const m = lsGet(LS_META);
+  const c = lsGet(LS_CARDS);
+  let changed = false;
+  let ahead = false;
+  if (m && typeof m === 'object') {
+    [changed, ahead] = mergeMeta(m);
+    const theirReset = +m.resetAt || 0;
+    if (theirReset > (meta.resetAt || 0)) { meta.resetAt = theirReset; changed = true; }
+    else if (theirReset < (meta.resetAt || 0)) ahead = true;
+  }
+  const [cardsChanged, cardsAhead] = mergeCards(c && typeof c === 'object' ? c : {}, meta.resetAt || 0);
+  if (ahead || cardsAhead.length) saveSoon();
+  if ((changed || cardsChanged) && !session && !dlg.open) render(true);
+}
 // Los ajustes llevan fecha (gana el más nuevo); los contadores del día se combinan aparte.
 function touchMeta() { meta.updated = Date.now(); saveSoon(); sync.metaDirty = true; flushSoon(); }
 function touchCounters() { saveSoon(); sync.metaDirty = true; flushSoon(); }
@@ -576,46 +719,16 @@ async function pull() {
       else if (/^c[0-9a-f]{2}$/.test(doc.id)) { sync.known.add(doc.id); Object.assign(remote, body.i || {}); }
     }
     const resetAt = Math.max(meta.resetAt || 0, (remoteMeta && remoteMeta.resetAt) || 0);
-    let changed = false;
-    for (const k in remote) {
-      const r = remote[k];
-      if (!validRec(r) || r[3] < resetAt) continue;
-      const l = cards[k];
-      if (!l || r[3] > l[3]) { cards[k] = r; changed = true; }
-    }
-    for (const k in cards) {
-      const l = cards[k];
-      if (l[3] < resetAt) { delete cards[k]; changed = true; continue; }
-      const r = remote[k];
-      if (!validRec(r) || l[3] > r[3]) {
-        const c = chunkOf(k);
-        if (!sync.dirty.has(c)) sync.dirty.set(c, new Set());
-        sync.dirty.get(c).add(k);
-      }
+    let [changed, ahead] = mergeCards(remote, resetAt);
+    for (const k of ahead) {
+      const c = chunkOf(k);
+      if (!sync.dirty.has(c)) sync.dirty.set(c, new Set());
+      sync.dirty.get(c).add(k);
     }
     if (remoteMeta) {
-      if ((remoteMeta.updated || 0) > (meta.updated || 0)) {
-        for (const k of SETTINGS) if (k in remoteMeta) meta[k] = remoteMeta[k];
-        meta.updated = remoteMeta.updated;
-        changed = true;
-      } else if ((meta.updated || 0) > (remoteMeta.updated || 0)) {
-        sync.metaDirty = true;
-      }
-      const theirs = Array.isArray(remoteMeta.days) ? remoteMeta.days.filter(d => typeof d === 'string') : [];
-      const union = [...new Set([...meta.days, ...theirs])].sort().slice(-400);
-      if (union.length !== theirs.length) sync.metaDirty = true;
-      if (union.length !== meta.days.length) { meta.days = union; changed = true; }
-      const theirNew = +remoteMeta.newToday || 0;
-      if (remoteMeta.day === meta.day) {
-        if (theirNew > meta.newToday) { meta.newToday = theirNew; changed = true; }
-        else if (theirNew < meta.newToday) sync.metaDirty = true;
-      } else if (typeof remoteMeta.day === 'string' && remoteMeta.day > meta.day) {
-        meta.day = remoteMeta.day;
-        meta.newToday = theirNew;
-        changed = true;
-      } else {
-        sync.metaDirty = true;
-      }
+      const [metaChanged, metaAhead] = mergeMeta(remoteMeta);
+      if (metaChanged) changed = true;
+      if (metaAhead) sync.metaDirty = true;
     } else {
       sync.metaDirty = true;
     }
@@ -661,7 +774,9 @@ const listState = { band: 0, kind: 'all', st: 'all', q: '' };
 
 function stats() {
   const now = Date.now();
-  const st = { due: 0, nextDue: Infinity, learned: 0, byBand: new Array(D.bands.length + 1).fill(0), words: 0, chars: 0, pieces: 0 };
+  const today = dayStart(now);
+  // week[n]: fichas que vencen dentro de n+1 días de estudio (mañana, pasado…)
+  const st = { due: 0, nextDue: Infinity, learned: 0, byBand: new Array(D.bands.length + 1).fill(0), words: 0, chars: 0, pieces: 0, week: new Array(7).fill(0) };
   for (const it of ITEMS) {
     const c = cards[it.h];
     if (!c || c[4] < 0) continue;
@@ -671,8 +786,10 @@ function stats() {
     if (it.kind === 1 || it.kind === 3) st.chars++;
     if (it.kind === 2 || it.kind === 3) st.words++;
     if (it.kind === 0 && !meta.pieces) continue;
-    if (c[2] <= now) st.due++;
-    else if (c[2] < st.nextDue) st.nextDue = c[2];
+    if (c[2] <= now) { st.due++; continue; }
+    if (c[2] < st.nextDue) st.nextDue = c[2];
+    const ahead = Math.round((dayStart(c[2]) - today) / DAY);
+    if (ahead >= 1 && ahead <= 7) st.week[ahead - 1]++;
   }
   return st;
 }
@@ -681,16 +798,30 @@ function nextNew(n, after = -1) {
   for (let i = after + 1; i < ITEMS.length && out.length < n; i++) if (unseen(ITEMS[i])) out.push(ITEMS[i]);
   return out;
 }
+// Orden de repaso: primero lo más atrasado y, dentro de un mismo día, al azar. Un ítem
+// no queda pegado a las piezas con las que se arma: uno le soplaría la respuesta al otro.
 function dueItems() {
   const now = Date.now();
-  const out = [];
+  const byDay = new Map();
   for (const it of ITEMS) {
     const c = cards[it.h];
     if (!c || c[4] < 0 || c[2] > now) continue;
     if (it.kind === 0 && !meta.pieces) continue;
-    out.push(it);
+    const day = dayStart(c[2]);
+    if (!byDay.has(day)) byDay.set(day, []);
+    byDay.get(day).push(it);
   }
-  out.sort((a, b) => cards[a.h][2] - cards[b.h][2]);
+  const out = [];
+  for (const day of [...byDay.keys()].sort((a, b) => a - b)) for (const it of shuffle(byDay.get(day))) out.push(it);
+  const related = (a, b) => a.deps.includes(b.i) || b.deps.includes(a.i);
+  for (let i = 1; i < out.length; i++) {
+    if (!related(out[i - 1], out[i])) continue;
+    for (let j = i + 1; j < out.length; j++) {
+      if (related(out[i - 1], out[j])) continue;
+      [out[i], out[j]] = [out[j], out[i]];
+      break;
+    }
+  }
   return out;
 }
 
@@ -739,7 +870,12 @@ function infoBlock(it, opts) {
   if (full && senses(it).lang === 'es') {
     info.append(h('p', { class: 'forms' }, h('span', {}, h('b', { text: 'En inglés: ' }), it.en.join('; '))));
   }
-  if (it.x.f) {
+  if (it.x.f && !full && senses(it).lang === 'es') {
+    // Las otras lecturas solo tienen glosa en inglés: en la ficha en español se nombran y
+    // el detalle completo las explica. Un nombre propio que suena igual no es otra lectura.
+    const others = [...new Set(it.x.f.map(f => f[0]))].filter(py => py.toLowerCase() !== it.py.toLowerCase());
+    if (others.length) info.append(h('p', { class: 'forms' }, h('span', {}, h('b', { text: 'Otras lecturas: ' }), others.join(', '))));
+  } else if (it.x.f) {
     info.append(h('div', { class: 'forms' }, it.x.f.slice(0, full ? 6 : 2).map(f =>
       h('p', {}, h('b', { text: f[0] + '  ' }), f[1].slice(0, full ? 8 : 3).join('; ')))));
   }
@@ -750,7 +886,8 @@ function infoBlock(it, opts) {
       h('div', { class: 'chips' }, parts.map((ch, i) => pieceChip(ch, i)))));
   }
   if (single && it.x.e) {
-    const [type, hint, sem, pho] = it.x.e;
+    const [type, , sem, pho] = it.x.e;
+    const hint = hintOf(it);
     const label = { i: 'Ideograma', p: 'Pictograma', f: 'Pictofonético' }[type] || 'Origen';
     const p = h('p', { class: 'origin' }, h('b', { text: label + '. ' }));
     if (type === 'f') {
@@ -788,12 +925,23 @@ function infoBlock(it, opts) {
   if (facts.length) info.append(h('p', { class: 'facts' }, facts.map(([k, v]) => h('span', {}, k + ': ', h('b', { text: v })))));
   return { info, strokeBadge };
 }
+// Animar y practicar necesitan Hanzi Writer y los trazos del carácter: si todavía
+// están llegando, la acción espera en vez de no hacer nada.
+function whenReady(stage, run) {
+  if (stage.ready()) { run(); return; }
+  stage.note.textContent = 'Cargando los trazos…';
+  Promise.all([hw.wait, stage.loaded]).then(([ok]) => {
+    if (!stage.el.isConnected) return;
+    if (stage.ready()) { stage.note.textContent = ''; run(); }
+    else stage.note.textContent = ok ? 'No hay trazos para este carácter.' : 'Sin conexión no se pueden animar los trazos.';
+  });
+}
 function stageBar(stage, it) {
   const bar = h('div', { class: 'stage-bar' });
-  if ([...it.h].length === 1 && window.HanziWriter) {
+  if ([...it.h].length === 1 && hw.state !== 'failed') {
     bar.append(
-      h('button', { class: 'btn btn-chip', type: 'button', onclick: () => stage.animate() }, icon('play'), 'Ver trazos'),
-      h('button', { class: 'btn btn-chip', type: 'button', onclick: () => stage.practice(true) }, icon('pencil'), 'Practicar'));
+      h('button', { class: 'btn btn-chip', type: 'button', onclick: () => whenReady(stage, () => stage.animate()) }, icon('play'), 'Ver trazos'),
+      h('button', { class: 'btn btn-chip', type: 'button', onclick: () => whenReady(stage, () => stage.practice(true)) }, icon('pencil'), 'Practicar'));
   }
   if (it.kind !== 0) bar.append(speakButton(it.h));
   return bar;
@@ -810,6 +958,17 @@ function itemPanel(it, opts = {}) {
 }
 
 // ============ vista: Hoy ============
+// Cuánto repaso viene en los próximos siete días. Son siete números: se leen mejor
+// como una tabla chica que como un gráfico.
+function weekAhead(week) {
+  if (!week.some(n => n > 0)) return null;
+  const first = new Date(dayStart(Date.now()) + DAY).getDay();
+  return h('table', { class: 'week' },
+    h('caption', { text: 'Próximos 7 días' }),
+    h('tbody', {},
+      h('tr', {}, week.map((_, n) => h('th', { scope: 'col', text: WEEKDAY[(first + n) % 7] }))),
+      h('tr', {}, week.map(n => h('td', { class: n ? '' : 'zero', text: fmt(n) })))));
+}
 function viewHoy() {
   rollDay();
   const st = stats();
@@ -822,7 +981,8 @@ function viewHoy() {
     h('p', { class: 'big-num' }, fmt(st.due), h('span', { class: 'unit', text: plural(st.due, 'pendiente', 'pendientes') })),
     st.due
       ? h('a', { class: 'btn btn-primary', href: '#repasar', text: 'Repasar ahora' })
-      : h('p', { class: 'muted small', text: st.nextDue < Infinity ? 'Próximo repaso ' + relDue(st.nextDue) + '.' : 'Lo que aprendas vuelve acá justo antes de que se te olvide.' }));
+      : h('p', { class: 'muted small', text: st.nextDue < Infinity ? 'Próximo repaso ' + relDue(st.nextDue) + '.' : 'Lo que aprendas vuelve acá justo antes de que se te olvide.' }),
+    weekAhead(st.week));
 
   const learn = h('section', { class: 'action' },
     h('h2', { text: 'Aprender' }),
@@ -897,13 +1057,14 @@ function viewLearn() {
     h('span', { class: 'dots', 'aria-hidden': 'true' }, s.batch.map((_, i) => h('i', { class: i <= s.idx ? 'on' : '' }))));
   const foot = h('div', { class: 'session-foot' },
     h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => learnStep(true), text: 'Ya lo sabía' }),
-    h('button', { class: 'btn btn-primary', type: 'button', onclick: () => learnStep(false), text: s.idx + 1 < s.batch.length ? 'Siguiente' : 'Repasar lo nuevo' }));
+    h('button', { class: 'btn btn-primary', type: 'button', onclick: () => learnStep(false) },
+      s.idx + 1 < s.batch.length ? 'Siguiente' : 'Repasar lo nuevo', keyHint('Enter')));
   return [head, itemPanel(it, { learn: true }), foot];
 }
 
 // ============ vista: Repasar ============
 function newReview(items, fresh) {
-  return { type: 'review', queue: items.slice(0, 100), more: Math.max(0, items.length - 100), fresh, done: 0, again: 0, revealed: false, mistakes: null };
+  return { type: 'review', queue: items.slice(0, 100), more: Math.max(0, items.length - 100), fresh, done: 0, again: 0, revealed: false, mistakes: null, undo: null };
 }
 function startReview() {
   const due = dueItems();
@@ -923,15 +1084,34 @@ function reveal(mistakes) {
 function gradeCurrent(G) {
   const s = session;
   if (!s || s.type !== 'review' || !s.revealed) return;
-  const it = s.queue.shift();
+  const it = s.queue[0];
   const now = Date.now();
-  setCard(it.h, schedule(cards[it.h] || [0, 0, now, now, 0, 0], G, now));
+  const rec = cards[it.h] || [0, 0, now, now, 0, 0];
+  // lo necesario para deshacer esta nota si fue un dedazo
+  s.undo = { it, rec: rec.slice(), queue: s.queue.slice(), done: s.done, again: s.again, mistakes: s.mistakes };
+  s.queue.shift();
+  setCard(it.h, schedule(rec, G, now));
   markStudied();
   if (G === 1) { s.again++; s.queue.splice(Math.min(3, s.queue.length), 0, it); }
   else s.done++;
   s.revealed = false;
   s.mistakes = null;
-  if (!s.queue.length) session = { type: 'summary', done: s.done, again: s.again, fresh: s.fresh };
+  if (!s.queue.length) session = { type: 'summary', done: s.done, again: s.again, fresh: s.fresh, prev: s };
+  render();
+}
+// Vuelve a la ficha recién calificada, con la respuesta a la vista, para elegir otra nota.
+function undoGrade() {
+  const s = session && session.type === 'summary' ? session.prev : session;
+  if (!s || s.type !== 'review' || !s.undo) return;
+  const u = s.undo;
+  s.undo = null;
+  setCard(u.it.h, u.rec);
+  s.queue = u.queue;
+  s.done = u.done;
+  s.again = u.again;
+  s.mistakes = u.mistakes;
+  s.revealed = true;
+  session = s;
   render();
 }
 function viewReview() {
@@ -939,9 +1119,15 @@ function viewReview() {
   const it = s.queue[0];
   const now = Date.now();
   const rec = cards[it.h] || [0, 0, now, now, 0, 0];
-  const head = h('div', { class: 'session-head' },
-    h('a', { class: 'btn btn-quiet', href: '#hoy' }, icon('back'), 'Salir'),
-    h('span', { class: 'step', text: (s.fresh ? 'Repaso de lo nuevo · ' : '') + 'quedan ' + s.queue.length }));
+  const total = s.done + s.queue.length;
+  const head = h('div', { class: 'session-top' },
+    h('div', { class: 'session-head' },
+      h('a', { class: 'btn btn-quiet', href: '#hoy' }, icon('back'), 'Salir'),
+      h('span', { class: 'step', text: (s.fresh ? 'Repaso de lo nuevo · ' : '') + 'quedan ' + s.queue.length }),
+      s.undo ? h('button', { class: 'btn btn-quiet undo', type: 'button', title: 'Deshacer la última nota (tecla Z)', 'aria-label': 'Deshacer la última nota', onclick: undoGrade },
+        icon('undo'), h('span', { class: 'undo-label', text: 'Deshacer' })) : null),
+    h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Avance del repaso', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(s.done) },
+      h('span', { class: 'bar-fill', style: 'width:' + (100 * s.done / total).toFixed(1) + '%' })));
 
   if (!s.revealed) {
     if (canWrite(it)) {
@@ -962,7 +1148,7 @@ function viewReview() {
     const front = h('section', { class: 'panel' }, h('div', { class: 'front' }, stage.el,
       h('p', { class: 'prompt', text: '¿Cómo se lee y qué significa?' })));
     const foot = h('div', { class: 'session-foot' },
-      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => reveal(), text: 'Mostrar respuesta' }));
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => reveal() }, 'Mostrar respuesta', keyHint('Espacio')));
     return [head, front, foot];
   }
 
@@ -976,7 +1162,8 @@ function viewReview() {
   const grades = h('div', { class: 'grades' }, [1, 2, 3, 4].map(G =>
     h('button', { class: 'grade g' + G + (G === suggest ? ' suggest' : ''), type: 'button', onclick: () => gradeCurrent(G) },
       h('b', { text: labels[G] }),
-      h('span', { text: shortInterval(schedule(rec, G, now)[2], now) }))));
+      h('span', { text: shortInterval(schedule(rec, G, now)[2], now) }),
+      keyHint(String(G)))));
   return [head, itemPanel(it, {}), verdict, grades];
 }
 function viewSummary() {
@@ -984,17 +1171,22 @@ function viewSummary() {
   const st = stats();
   const left = Math.max(0, meta.newPerDay - meta.newToday);
   const canLearn = nextNew(1).length > 0;
+  const run = streak();
   return [h('section', { class: 'panel summary' },
     h('h1', { text: s.fresh ? 'Ya son tuyos' : 'Sesión terminada' }),
     h('div', { class: 'tiles' },
       h('div', { class: 'tile' }, h('b', { text: fmt(s.done) }), h('span', { text: plural(s.done, 'ficha repasada', 'fichas repasadas') })),
       h('div', { class: 'tile' }, h('b', { text: fmt(s.again) }), h('span', { text: plural(s.again, 'repetición', 'repeticiones') })),
-      h('div', { class: 'tile' }, h('b', { text: fmt(st.learned) }), h('span', { text: 'ítems aprendidos' }))),
+      h('div', { class: 'tile' }, h('b', { text: fmt(st.learned) }), h('span', { text: plural(st.learned, 'ítem aprendido', 'ítems aprendidos') })),
+      h('div', { class: 'tile' }, h('b', { text: fmt(run) }), h('span', { text: plural(run, 'día seguido', 'días seguidos') }))),
     h('p', { class: 'muted', text: st.due ? 'Quedan ' + fmt(st.due) + ' para repasar.' : st.nextDue < Infinity ? 'Próximo repaso ' + relDue(st.nextDue) + '.' : '' }),
     h('div', { class: 'session-foot' },
       st.due ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => { startReview(); render(); }, text: 'Seguir repasando' }) : null,
       canLearn ? h('a', { class: 'btn ' + (st.due || !left ? 'btn-ghost' : 'btn-primary'), href: '#aprender', text: left ? 'Aprender más' : 'Aprender ' + BATCH + ' más' }) : null,
-      h('a', { class: 'btn btn-ghost', href: '#hoy', text: 'Volver a Hoy' })))];
+      h('a', { class: 'btn btn-ghost', href: '#hoy', text: 'Volver a Hoy' })),
+    s.prev && s.prev.undo
+      ? h('button', { class: 'btn btn-quiet', type: 'button', onclick: undoGrade }, icon('undo'), 'Deshacer la última nota')
+      : null)];
 }
 
 // ============ vista: Lista ============
@@ -1017,7 +1209,7 @@ function viewLista() {
   const bandSel = h('select', { id: 'f-band' }, opt('0', 'Todas'), D.bands.map((b, i) => opt(String(i + 1), b)));
   const kindSel = h('select', { id: 'f-kind' }, opt('all', 'Todo'), opt('p', 'Piezas'), opt('c', 'Caracteres'), opt('w', 'Palabras'));
   const stSel = h('select', { id: 'f-state' }, opt('all', 'Todo'), opt('new', 'Sin aprender'), opt('seen', 'Aprendido'));
-  const search = h('input', { id: 'f-q', type: 'search', placeholder: '好, hao, good…', autocomplete: 'off', spellcheck: 'false' });
+  const search = h('input', { id: 'f-q', type: 'search', placeholder: '好, hao, hao3, bueno…', autocomplete: 'off', spellcheck: 'false' });
   bandSel.value = String(listState.band);
   kindSel.value = listState.kind;
   stSel.value = listState.st;
@@ -1025,7 +1217,7 @@ function viewLista() {
 
   const rows = h('ol', { class: 'rows' });
   const count = h('p', { class: 'muted small' });
-  const empty = h('p', { class: 'empty', hidden: true, text: 'Nada coincide con esa búsqueda. Probá con el carácter, el pinyin sin tonos o el significado.' });
+  const empty = h('p', { class: 'empty', hidden: true, text: 'Nada coincide con esa búsqueda. Probá con el carácter, el pinyin (sin tonos o con número: hao3) o el significado.' });
   const sentinel = h('div', { 'aria-hidden': 'true' });
   let matches = [];
   let shown = 0;
@@ -1037,8 +1229,8 @@ function viewLista() {
     rows.append(frag);
   }
   function refresh() {
-    const q = plain(listState.q.trim());
-    const qJoined = q.replace(/\s+/g, '');
+    const query = searchQuery(listState.q);
+    const q = query.q;
     const tiers = [[], [], [], [], []];
     matches = [];
     for (const it of ITEMS) {
@@ -1048,7 +1240,7 @@ function viewLista() {
       if (listState.kind === 'w' && it.kind !== 2 && it.kind !== 3) continue;
       if (listState.st !== 'all' && (listState.st === 'new') !== unseen(it)) continue;
       if (q) {
-        const tier = searchTier(it, q, qJoined);
+        const tier = searchTier(it, query);
         if (tier >= 0) tiers[tier].push(it.i);
       } else {
         matches.push(it.i);
@@ -1292,17 +1484,30 @@ function route() {
   render();
 }
 document.addEventListener('keydown', e => {
-  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || dlg.open || !session) return;
+  if (e.defaultPrevented || e.altKey || dlg.open || !session) return;
   const tag = e.target && e.target.tagName;
-  if (tag && /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(tag)) return;
+  if (tag && /^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
+  if (e.key === 'z' || e.key === 'Z') {              // deshacer la última nota, con o sin Ctrl
+    const s = session.type === 'summary' ? session.prev : session;
+    if (s && s.type === 'review' && s.undo) { e.preventDefault(); undoGrade(); }
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || (tag && /^(BUTTON|A)$/.test(tag))) return;
   if (session.type === 'learn' && e.key === 'Enter') { e.preventDefault(); learnStep(false); }
   else if (session.type === 'review' && !session.revealed && (e.key === ' ' || e.key === 'Enter') && !canWrite(session.queue[0])) { e.preventDefault(); reveal(); }
   else if (session.type === 'review' && session.revealed && e.key >= '1' && e.key <= '4') { e.preventDefault(); gradeCurrent(+e.key); }
 });
-window.addEventListener('pagehide', saveNow);
+window.addEventListener('pagehide', savePending);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { saveNow(); sync.hiddenAt = Date.now(); if (sync.col) flush(); }
-  else if (sync.col && sync.hiddenAt && Date.now() - sync.hiddenAt > 300000) pull();
+  if (document.hidden) { savePending(); sync.hiddenAt = Date.now(); if (sync.col) flush(); return; }
+  adoptStored();
+  if (sync.col && sync.hiddenAt && Date.now() - sync.hiddenAt > 300000) pull();
+});
+let adoptTimer = 0;
+window.addEventListener('storage', e => {
+  if (e.key !== LS_CARDS && e.key !== LS_META) return;
+  clearTimeout(adoptTimer);                        // la otra pestaña escribe fichas y ajustes seguidos
+  adoptTimer = setTimeout(adoptStored, 150);
 });
 
 function upgradeHero() {
@@ -1326,7 +1531,10 @@ async function boot() {
     $('#boot-msg').textContent = 'No se pudo cargar la lista. Revisá la conexión y recargá la página.';
     return;
   }
-  ES = await loadGlobal('es.js', 'HP_ES').catch(() => ({}));
+  // es.js trae { g: glosas, e: pistas de etimología }; hasta la v1 era solo el mapa de glosas.
+  const es = await loadGlobal('es.js', 'HP_ES').catch(() => null);
+  if (es && es.g && typeof es.g === 'object') { ES = es.g; ES_E = es.e || {}; }
+  else if (es) ES = es;
   decode();
   loadLocal();
   rollDay();
@@ -1336,6 +1544,10 @@ async function boot() {
   window.addEventListener('hashchange', route);
   route();
   initRemote();
+  // Si se entró directo a un repaso «escribiendo», la ficha se rearma cuando llega Hanzi Writer.
+  hw.wait.then(ok => {
+    if (ok && session && session.type === 'review' && !session.revealed && canWrite(session.queue[0])) render(true);
+  });
 }
 boot();
 })();

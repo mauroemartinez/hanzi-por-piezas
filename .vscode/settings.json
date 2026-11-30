@@ -1,0 +1,8 @@
+{
+  // Los enlaces a localhost se abren en el navegador integrado de VS Code.
+  "workbench.browser.openLocalhostLinks": true,
+  // Abrir .vscode/vista-previa.html muestra la página servida en localhost:8765.
+  "workbench.editorAssociations": {
+    "vista-previa.html": "workbench.editor.browser"
+  }
+}
