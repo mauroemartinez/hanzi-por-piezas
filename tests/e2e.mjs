@@ -146,6 +146,69 @@ async function repaso() {
   await p.close();
 }
 
+// ===================================================================== racha
+async function racha() {
+  console.log('\n# Racha y días de descanso');
+  const p = await desktop();
+  await p.goto(BASE);
+  const first = await p.eval(`HP.items[0].h`);
+  // offsets: días hacia atrás en que se estudió (0 = hoy)
+  const check = async (offsets, want, name) => {
+    await p.storage(`(() => {
+      const now = Date.now();
+      const key = n => { const d = new Date(now - 4 * 3600000 - n * ${DAY}); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+      localStorage.setItem('hp1.cards', JSON.stringify({ ${JSON.stringify(first)}: [9, 5, now + 9 * ${DAY}, now - 9 * ${DAY}, 3, 0] }));
+      localStorage.setItem('hp1.meta', JSON.stringify({ v: 1, lang: 'es', newPerDay: 15, autoAudio: false, pieces: true, write: false, day: '', newToday: 0, days: ${JSON.stringify(offsets)}.map(key), resetAt: 0, updated: 1 }));
+    })()`);
+    const got = await p.eval(`({ run: (document.querySelector('.flame') || {}).textContent || '', shield: ((document.querySelector('.shield') || {}).textContent || '').replace(/[^0-9/]/g, ''), note: !!document.querySelector('.rest-note') })`);
+    const run = +(got.run.match(/\d+/) || [0])[0];
+    ok(run === want.run && got.shield === want.shield && got.note === want.note, name, { got, want });
+  };
+  const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  await check([...range(5, 10), 3, 1], { run: 8, shield: '0/3', note: false }, 'dos días salteados se cubren con descansos ganados');
+  await check(range(2, 6), { run: 5, shield: '0/3', note: true }, 'ayer sin estudiar: se gasta un descanso y avisa');
+  await check(range(1, 12), { run: 12, shield: '3/3', note: false }, 'los descansos se juntan hasta 3');
+  await check([...range(6, 10), ...range(1, 3)], { run: 3, shield: '1/3', note: false }, 'sin descansos suficientes la racha se corta y vuelve a empezar');
+  consoleErrors.push(...p.logs);
+  await p.close();
+}
+
+// ===================================================================== una pantalla
+async function pantalla() {
+  console.log('\n# Estudio en una sola pantalla');
+  for (const [w, hgt] of [[390, 844], [360, 740]]) {
+    const p = await openPage({ width: w, height: hgt, dpr: 1 });
+    await p.storage(`localStorage.clear()`);
+    // la página no scrollea y la ficha entra entera en su caja
+    const fits = () => p.eval(`(() => { const doc = document.scrollingElement; const panel = document.querySelector('main > .panel'); return { page: doc.scrollHeight <= innerHeight + 1, panel: !panel || panel.scrollHeight <= panel.clientHeight + 1 }; })()`);
+    const bad = [];
+    await p.clickText('Aprender 5 nuevos');
+    await p.waitFor(`document.querySelector('.session-head')`);
+    for (let i = 0; i < 5; i++) {
+      await sleep(350);
+      const f = await fits();
+      if (!f.page || !f.panel) bad.push('nuevo ' + (i + 1) + ' ' + JSON.stringify(f));
+      await p.key('Enter');
+    }
+    await p.waitFor(`document.querySelector('.session-top')`);
+    for (let i = 0; i < 4; i++) {
+      await sleep(300);
+      let f = await fits();
+      if (!f.page || !f.panel) bad.push('frente ' + (i + 1) + ' ' + JSON.stringify(f));
+      await p.key(' ');
+      await p.waitFor(`document.querySelector('.grades')`);
+      await sleep(300);
+      f = await fits();
+      if (!f.page || !f.panel) bad.push('dorso ' + (i + 1) + ' ' + JSON.stringify(f));
+      await p.key('3');
+    }
+    ok(bad.length === 0, `${w}×${hgt}: aprender y repasar sin scroll`, bad);
+    ok(await p.eval(`getComputedStyle(document.querySelector('.top')).display === 'none' && getComputedStyle(document.querySelector('.nav')).display === 'none'`), `${w}×${hgt}: durante el estudio no se ven cabecera ni pestañas`);
+    consoleErrors.push(...p.logs);
+    await p.close();
+  }
+}
+
 // ===================================================================== escritura
 async function escritura() {
   console.log('\n# Escribir con el puntero');
@@ -299,7 +362,7 @@ async function pestanas() {
 let crashed = null;
 try {
   await start();
-  for (const part of [busqueda, repaso, escritura, pestanas]) {
+  for (const part of [busqueda, repaso, racha, pantalla, escritura, pestanas]) {
     try { await part(); } catch (e) { fails++; console.log('FALLA la parte se cortó: ' + e.message); }
   }
 } catch (e) {

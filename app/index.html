@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231B7A5A'/%3E%3Ctext x='32' y='48' font-size='44' text-anchor='middle' fill='%23fff' font-family='KaiTi,STKaiti,Kaiti SC,PingFang SC,Microsoft YaHei,sans-serif'%3E%E5%AD%97%3C/text%3E%3C/svg%3E">
+<style>:root{color-scheme:dark;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif;background:#0b1626;color:#eef0ec}img{max-width:100%}[hidden]{display:none!important}</style>
+<meta name="theme-color" content="#0b1626">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b1626'/%3E%3Ctext x='32' y='48' font-size='44' text-anchor='middle' fill='%233fb6e8' font-family='KaiTi,STKaiti,Kaiti SC,PingFang SC,Microsoft YaHei,sans-serif'%3E%E5%AD%97%3C/text%3E%3C/svg%3E">
 <!-- head:start -->
 <title>Hanzi por piezas</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="styles.css">
 <!-- head:end -->
 </head>
@@ -20,16 +21,19 @@
     Hanzi por piezas
   </a>
   <nav class="nav" aria-label="Secciones">
-    <a href="#hoy" data-nav="hoy" aria-current="page">Hoy</a>
-    <a href="#lista" data-nav="lista">Lista</a>
-    <a href="#ajustes" data-nav="ajustes">Ajustes</a>
+    <a href="#hoy" data-nav="hoy" aria-current="page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.5a.5.5 0 0 1-.5-.5z"/></svg>Hoy</a>
+    <a href="#lista" data-nav="lista"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>Lista</a>
+    <a href="#ajustes" data-nav="ajustes"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4"/></svg>Ajustes</a>
   </nav>
 </header>
 
 <main class="wrap" id="app">
   <section class="hero" id="hero">
-    <p class="eyebrow">Chino mandarín · HSK 3.0, niveles 1 a 7-9</p>
-    <h1>Cada carácter llega después de sus piezas</h1>
+    <div class="hero-text">
+      <p class="eyebrow">Chino mandarín · HSK 3.0 · niveles 1 a 7-9</p>
+      <h1>Cada carácter llega después de sus piezas</h1>
+      <p class="lead">La lista sigue el orden de frecuencia del HSK, pero ninguna palabra aparece antes que sus caracteres, y ningún carácter antes que las piezas con las que se escribe. Así cada cosa nueva se arma con algo que ya conocés.</p>
+    </div>
     <div class="equation">
       <figure class="eq-item">
         <div class="cell" data-ch="女" data-color="0"><span class="cell-text c0" lang="zh-Hans">女</span></div>
@@ -46,7 +50,6 @@
         <figcaption><span class="py">hǎo</span>bueno</figcaption>
       </figure>
     </div>
-    <p class="lead">La lista sigue el orden de frecuencia del HSK, pero ninguna palabra aparece antes que sus caracteres, y ningún carácter antes que las piezas con las que se escribe. Así cada cosa nueva se arma con algo que ya conocés.</p>
   </section>
   <p class="loading" id="boot-msg">Cargando la lista…</p>
 </main>

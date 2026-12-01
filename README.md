@@ -22,7 +22,9 @@ Autor: [github.com/mauroemartinez](https://github.com/mauroemartinez)
   completas y todas las piezas (2.843 ítems), además de la pista de etimología
   de sus caracteres (1.152); el resto se muestra en inglés.
 - **Juego**: cada ficha aprendida y cada repaso suman XP y niveles, hay una meta
-  diaria, racha de aciertos en el repaso y trece medallas. Todo se calcula a
+  diaria, racha de días con días de descanso (cada 3 días seguidos se gana uno,
+  hasta 3, y cubre un día sin estudiar), racha de aciertos en el repaso y trece
+  medallas. Todo se calcula a
   partir de las fichas, sin guardar nada aparte.
 - **Búsqueda** por carácter, por significado o por pinyin: sin tonos (`hao`), con
   el tono en número (`hao3`, `zai4jian4`) y con `v` en lugar de `ü` (`nv`).
