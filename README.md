@@ -21,16 +21,21 @@ Autor: [github.com/mauroemartinez](https://github.com/mauroemartinez)
 - **Significados en inglés o en español**. El español cubre las etapas HSK 1 a 4
   completas y todas las piezas (2.843 ítems), además de la pista de etimología
   de sus caracteres (1.152); el resto se muestra en inglés.
-- **Juego**: cada ficha aprendida y cada repaso suman XP y niveles, hay una meta
-  diaria, racha de días con días de descanso (cada 3 días seguidos se gana uno,
-  hasta 3, y cubre un día sin estudiar), racha de aciertos en el repaso y trece
-  medallas. Todo se calcula a
-  partir de las fichas, sin guardar nada aparte.
+- **Juego**: XP y niveles, meta diaria, racha de días con días de descanso (cada
+  3 días seguidos se gana uno, hasta 3, y cubre un día sin estudiar), racha de
+  aciertos en el repaso y trece medallas. Todo se calcula a partir de las fichas.
+- **Para estudiar cómodo**: deslizar la tarjeta (derecha «Bien», izquierda «Otra
+  vez»), volver a la ficha anterior, tarjetas completas o simples, pronunciación
+  automática, favoritos con estrella y repasos de favoritos y de difíciles.
+- **Reglas**: una sección explica todo en detalle, de los repasos a las rachas.
 - **Búsqueda** por carácter, por significado o por pinyin: sin tonos (`hao`), con
   el tono en número (`hao3`, `zai4jian4`) y con `v` en lugar de `ü` (`nv`).
 - El progreso se guarda en el navegador y se puede tener la página abierta en
-  más de una pestaña. En la versión publicada como Artifact de claude.ai también
-  se sincroniza con la cuenta de quien la usa.
+  más de una pestaña. Para pasarlo a otro dispositivo, se descarga una copia y se
+  carga allá.
+
+Lo que viene está en el [ROADMAP](ROADMAP.md). Para colaborar, mirá
+[CONTRIBUTING](CONTRIBUTING.md).
 
 ## Cómo usarla
 
@@ -128,3 +133,15 @@ licencias:
 | Repaso espaciado | [FSRS-4.5](https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm) | — |
 
 Los textos completos de esas licencias están en [`LICENSES/`](LICENSES/).
+
+### Licencia del proyecto
+
+- **Código** (`app/*.js`, `app/*.css`, `app/index.html`, `build/*.py`, `tests/`):
+  [AGPL 3.0 o posterior](LICENSE). Podés usarlo, modificarlo y publicarlo, siempre
+  que tu versión también sea libre bajo la misma licencia.
+- **Traducciones al español** (`build/es.json`, `build/es_etymology.json`):
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), igual que las
+  definiciones de CC-CEDICT de las que derivan en parte.
+- **Datos de terceros** (trazos, diccionario, vocabulario): cada uno conserva su
+  licencia original, detallada arriba. Se distribuyen junto al código como obras
+  separadas, no quedan bajo la AGPL.

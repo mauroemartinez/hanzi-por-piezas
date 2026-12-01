@@ -67,10 +67,11 @@ function svgEl(tag, attrs) {
 const ICONS = {
   play: ['M8 5.5v13l10.5-6.5z', true],
   stop: ['M7 7h10v10H7z', true],
-  pencil: ['M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4', false],
+  pencil: ['M20.5 3.5l-6.8 6.8M13 9.6l1.4 1.4M12.6 11.3c-2.5-1-5.1.5-5.9 3.1-.5 1.7-1.4 3.1-2.7 4.3 3.1.4 6.3-.6 8.2-3 1.2-1.5 1.5-3.1.4-4.4z', false],
   sound: ['M4 9.5v5h3.5L12 18V6L7.5 9.5H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11', false],
   back: ['M14.5 5.5L8 12l6.5 6.5', false],
   undo: ['M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11', false],
+  star: ['M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z', false],
 };
 function icon(name, extra) {
   const [d, filled] = ICONS[name];
@@ -456,8 +457,8 @@ function speak(text) {
   });
 }
 function speakButton(text) {
-  return h('button', { class: 'btn btn-chip speak-btn', type: 'button', onclick: () => speak(text) },
-    icon('sound', 'ico-sound'), icon('stop', 'ico-stop'), 'Escuchar');
+  return h('button', { class: 'btn btn-chip speak-btn', type: 'button', title: 'Escuchar', onclick: () => speak(text) },
+    icon('sound', 'ico-sound'), icon('stop', 'ico-stop'), h('span', { class: 'lbl', text: 'Escuchar' }));
 }
 
 // ============ progreso (local) ============
@@ -468,7 +469,7 @@ let meta = defaultMeta();
 let saveTimer = 0;
 
 function defaultMeta() {
-  return { v: 1, lang: 'es', newPerDay: 15, autoAudio: false, pieces: true, write: false, day: '', newToday: 0, days: [], resetAt: 0, updated: 0 };
+  return { v: 2, lang: 'es', newPerDay: 15, autoAudio: true, simple: false, pieces: true, write: false, day: '', newToday: 0, days: [], favs: {}, resetAt: 0, updated: 0 };
 }
 function validRec(r) { return Array.isArray(r) && r.length >= 6 && r.every(x => typeof x === 'number' && isFinite(x)); }
 function lsGet(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }
@@ -479,6 +480,9 @@ function loadLocal() {
   const m = lsGet(LS_META);
   if (m && typeof m === 'object') meta = Object.assign(defaultMeta(), m);
   if (!Array.isArray(meta.days)) meta.days = [];
+  if (!meta.favs || typeof meta.favs !== 'object') meta.favs = {};
+  // v2: la pronunciación suena sola por defecto
+  if (!(meta.v >= 2)) { meta.autoAudio = true; meta.v = 2; }
 }
 function saveNow() { clearTimeout(saveTimer); saveTimer = 0; lsSet(LS_CARDS, cards); lsSet(LS_META, meta); }
 function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
@@ -486,7 +490,7 @@ function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 4
 // no tiene que pisar lo que guardó otra.
 function savePending() { if (saveTimer) saveNow(); }
 function setCard(hz, rec) { cards[hz] = rec; saveSoon(); markDirty(hz); }
-const SETTINGS = ['lang', 'newPerDay', 'autoAudio', 'pieces', 'write'];
+const SETTINGS = ['lang', 'newPerDay', 'autoAudio', 'simple', 'pieces', 'write'];
 
 // Dos copias del progreso (la de la cuenta, o la que guardó otra pestaña) se combinan siempre
 // igual: gana la ficha repasada más tarde y no sobrevive nada anterior al último reinicio.
@@ -522,6 +526,15 @@ function mergeMeta(their) {
   const union = [...new Set([...meta.days, ...theirs])].sort().slice(-400);
   if (union.length !== theirs.length) ahead = true;
   if (union.length !== meta.days.length) { meta.days = union; changed = true; }
+  if (!meta.favs || typeof meta.favs !== 'object') meta.favs = {};
+  const theirFavs = their.favs && typeof their.favs === 'object' ? their.favs : {};
+  for (const k in theirFavs) {
+    const r = theirFavs[k];
+    if (!Array.isArray(r) || r.length < 2 || !isFinite(r[1])) continue;
+    const l = meta.favs[k];
+    if (!l || r[1] > l[1]) { meta.favs[k] = [r[0] ? 1 : 0, +r[1]]; changed = true; }
+  }
+  for (const k in meta.favs) { const r = theirFavs[k]; if (!Array.isArray(r) || meta.favs[k][1] > r[1]) ahead = true; }
   const theirNew = +their.newToday || 0;
   if (their.day === meta.day) {
     if (theirNew > meta.newToday) { meta.newToday = theirNew; changed = true; }
@@ -910,7 +923,8 @@ function infoBlock(it, opts) {
     h('span', { class: 'badge', text: KIND[it.kind] }),
     it.kind === 0 ? null : h('span', { class: 'badge lv', text: levelLabel(it) }),
     h('span', { class: 'badge', text: 'n.º ' + fmt(it.i + 1) }),
-    strokeBadge));
+    strokeBadge,
+    starButton(it)));
   info.append(readingLine(it), sensesList(it, full ? 12 : compact ? 3 : 5));
   const ahead = it.kind !== 0 && (it.level ? it.level > it.band : it.band < D.bands.length);
   if (ahead && USED[it.i].length && !compact) {
@@ -954,10 +968,7 @@ function infoBlock(it, opts) {
   } else if (single && !parts.length && it.kind !== 0) {
     info.append(h('p', { class: 'origin', text: 'Se aprende entero: no se divide en piezas.' }));
   }
-  if (compact) {
-    info.append(h('button', { class: 'btn btn-quiet see-all', type: 'button', onclick: () => openDetail(it) }, 'Ver todo: usos, lecturas y más'));
-    return { info, strokeBadge };
-  }
+  if (compact) return { info, strokeBadge };
   const users = USED[it.i];
   if (users.length) {
     const show = users.slice(0, full ? 24 : 8).map(i => ITEMS[i]);
@@ -996,8 +1007,8 @@ function stageBar(stage, it) {
   const bar = h('div', { class: 'stage-bar' });
   if ([...it.h].length === 1 && hw.state !== 'failed') {
     bar.append(
-      h('button', { class: 'btn btn-chip', type: 'button', onclick: () => whenReady(stage, () => stage.animate()) }, icon('play'), 'Ver trazos'),
-      h('button', { class: 'btn btn-chip', type: 'button', onclick: () => whenReady(stage, () => stage.practice(true)) }, icon('pencil'), 'Practicar'));
+      h('button', { class: 'btn btn-chip', type: 'button', title: 'Ver trazos', onclick: () => whenReady(stage, () => stage.animate()) }, icon('play'), h('span', { class: 'lbl', text: 'Ver trazos' })),
+      h('button', { class: 'btn btn-chip', type: 'button', title: 'Practicar', onclick: () => whenReady(stage, () => stage.practice(true)) }, icon('pencil'), h('span', { class: 'lbl', text: 'Practicar' })));
   }
   if (it.kind !== 0) bar.append(speakButton(it.h));
   return bar;
@@ -1051,6 +1062,13 @@ function celebrate(g) {
   shown = { level: g.level, medals: g.medals.slice() };
   return news;
 }
+const CN_DIGIT = '零一二三四五六七八九';
+function cnNum(n) {
+  if (n < 10) return CN_DIGIT[n];
+  if (n < 20) return '十' + (n % 10 ? CN_DIGIT[n % 10] : '');
+  if (n < 100) return CN_DIGIT[Math.floor(n / 10)] + '十' + (n % 10 ? CN_DIGIT[n % 10] : '');
+  return String(n);
+}
 function medalEl(m, on) {
   return h('li', { class: 'medal' + (on ? ' on' : ''), title: m[2] },
     h('span', { class: 'medal-h', lang: 'zh-Hans', 'aria-hidden': 'true', text: m[0] }),
@@ -1069,11 +1087,13 @@ function playerCard(g) {
       h('p', {}, h('b', { text: fmt(Math.min(g.st.today, g.goal)) + ' / ' + g.goal }), h('span', { text: pct >= 100 ? '¡Meta de hoy cumplida!' : 'fichas de la meta de hoy' }))),
     h('div', { class: 'player-level' },
       h('p', { class: 'player-line' }, h('b', { text: 'Nivel ' + g.level }),
+        h('span', { class: 'seal', lang: 'zh-Hans', 'aria-hidden': 'true', title: 'Nivel ' + g.level + ' en chino', text: cnNum(g.level) + '级' }),
         h('span', { class: 'muted small', text: fmt(g.into) + ' / ' + fmt(g.span) + ' XP' }),
         g.run ? h('span', { class: 'flame', title: 'Días seguidos' }, h('span', { lang: 'zh-Hans', 'aria-hidden': 'true', text: '火' }), fmt(g.run) + plural(g.run, ' día', ' días')) : null,
         g.run || g.freezes ? h('span', { class: 'shield', title: 'Días de descanso: cada 3 días seguidos ganás uno (hasta 3). Si un día no estudiás, se usa uno y la racha sigue.' },
           h('span', { lang: 'zh-Hans', 'aria-hidden': 'true', text: '护' }), g.freezes + '/' + FREEZE_MAX,
           h('span', { class: 'sr-only', text: plural(g.freezes, ' día de descanso', ' días de descanso') })) : null),
+      h('a', { class: 'rules-link', href: '#reglas', text: '¿Cómo funcionan el nivel, la racha y los descansos?' }),
       g.usedYesterday ? h('p', { class: 'rest-note', text: 'Ayer no estudiaste: se usó un día de descanso y tu racha sigue.' }) : null,
       h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Avance hacia el nivel ' + (g.level + 1), 'aria-valuemin': '0', 'aria-valuemax': String(g.span), 'aria-valuenow': String(g.into) },
         h('span', { class: 'bar-fill', style: 'width:' + (100 * g.into / g.span).toFixed(1) + '%' }))));
@@ -1101,6 +1121,14 @@ function weekAhead(week) {
       h('tr', {}, week.map((_, n) => h('th', { scope: 'col', text: WEEKDAY[(first + n) % 7] }))),
       h('tr', {}, week.map(n => h('td', { class: n ? '' : 'zero', text: fmt(n) })))));
 }
+function extraReviews() {
+  const nf = favItems().length;
+  const nh = hardItems().length;
+  if (!nf && !nh) return null;
+  return h('div', { class: 'extra-reviews' },
+    nf ? h('a', { class: 'btn btn-chip', href: '#repasar-favoritos' }, icon('star', 'ico-star'), 'Favoritos ', h('b', { text: fmt(nf) })) : null,
+    nh ? h('a', { class: 'btn btn-chip', href: '#repasar-dificiles' }, 'Difíciles ', h('b', { text: fmt(nh) })) : null);
+}
 function viewHoy() {
   rollDay();
   const st = stats();
@@ -1114,7 +1142,8 @@ function viewHoy() {
     st.due
       ? h('a', { class: 'btn btn-primary', href: '#repasar', text: 'Repasar ahora' })
       : h('p', { class: 'muted small', text: st.nextDue < Infinity ? 'Próximo repaso ' + relDue(st.nextDue) + '.' : 'Lo que aprendas vuelve acá justo antes de que se te olvide.' }),
-    weekAhead(st.week));
+    weekAhead(st.week),
+    extraReviews());
 
   const learn = h('section', { class: 'action' },
     h('h2', { text: 'Aprender' }),
@@ -1154,18 +1183,107 @@ function viewHoy() {
     note];
 }
 
+// ============ favoritos ============
+// meta.favs: hanzi -> [1 marcado / 0 desmarcado, fecha del cambio]; se combina por fecha.
+const isFav = hz => !!(meta.favs && meta.favs[hz] && meta.favs[hz][0] === 1);
+function toggleFav(hz) {
+  if (!meta.favs) meta.favs = {};
+  meta.favs[hz] = [isFav(hz) ? 0 : 1, Date.now()];
+  touchCounters();
+  return isFav(hz);
+}
+function starButton(it) {
+  const b = h('button', { class: 'star' + (isFav(it.h) ? ' on' : ''), type: 'button', 'aria-pressed': isFav(it.h) ? 'true' : 'false', title: 'Favorito (tecla F)', 'aria-label': 'Favorito' }, icon('star'));
+  b.addEventListener('click', e => {
+    e.stopPropagation();
+    const on = toggleFav(it.h);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.classList.remove('pop');
+    void b.offsetWidth;                            // reinicia la animación
+    if (on) b.classList.add('pop');
+  });
+  return b;
+}
+// Repasos especiales: no esperan a que las fichas venzan.
+function learnedItems() { return ITEMS.filter(it => { const c = cards[it.h]; return c && c[4] >= 0; }); }
+function favItems() { return learnedItems().filter(it => isFav(it.h)); }
+function hardItems() {
+  return learnedItems()
+    .filter(it => { const c = cards[it.h]; return c[5] >= 1 || c[1] >= 7; })
+    .sort((a, b) => cards[b.h][5] - cards[a.h][5] || cards[b.h][1] - cards[a.h][1])
+    .slice(0, 30);
+}
+
+// Tarjeta simple o completa: se cambia en medio del estudio, sin perder la ficha.
+function simpleToggle() {
+  return h('button', { class: 'btn btn-quiet simple-toggle' + (meta.simple ? ' on' : ''), type: 'button', 'aria-pressed': meta.simple ? 'true' : 'false',
+    title: meta.simple ? 'Mostrar la tarjeta completa' : 'Mostrar solo lo esencial',
+    onclick: () => { meta.simple = !meta.simple; touchMeta(); render(true); } }, 'Simple');
+}
+
+// ============ deslizar tarjetas ============
+// Arrastrar la ficha hacia un costado elige la acción de ese lado; un sello muestra
+// cuál va a ser antes de soltar. Los botones siguen ahí: deslizar es un atajo.
+const reducedMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+function swipeable(card, sides) {
+  const stamp = h('div', { class: 'swipe-stamp', 'aria-hidden': 'true' });
+  card.classList.add('swipe');
+  card.append(stamp);
+  let id = null, x0 = 0, y0 = 0, dx = 0, drag = false;
+  const reset = () => { card.style.transform = ''; card.classList.remove('dragging'); stamp.className = 'swipe-stamp'; stamp.style.opacity = ''; };
+  card.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('button, a, input, select, textarea, .hw')) return;
+    id = e.pointerId; x0 = e.clientX; y0 = e.clientY; dx = 0; drag = false;
+  });
+  card.addEventListener('pointermove', e => {
+    if (e.pointerId !== id) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!drag) {
+      if (Math.abs(my) > 14 && Math.abs(my) > Math.abs(mx)) { id = null; return; }   // es un scroll
+      if (Math.abs(mx) < 14) return;
+      drag = true;
+      try { card.setPointerCapture(id); } catch (err) { /* sin captura */ }
+      card.classList.add('dragging');
+    }
+    dx = mx;
+    card.style.transform = 'translateX(' + dx + 'px) rotate(' + (dx / 28).toFixed(2) + 'deg)';
+    const side = dx > 0 ? sides.right : sides.left;
+    stamp.textContent = side ? side.text : '';
+    stamp.className = 'swipe-stamp ' + (dx > 0 ? 'r ' : 'l ') + (side ? side.cls : '');
+    stamp.style.opacity = Math.min(1, Math.abs(dx) / 90).toFixed(2);
+  });
+  card.addEventListener('pointerup', e => {
+    if (e.pointerId !== id) return;
+    id = null;
+    if (!drag) return;
+    const side = dx > 0 ? sides.right : sides.left;
+    if (!side || Math.abs(dx) < Math.min(110, card.clientWidth * 0.28)) { reset(); return; }
+    card.classList.remove('dragging');
+    card.classList.add('flying');
+    card.style.transform = 'translateX(' + (dx > 0 ? '' : '-') + '120vw) rotate(' + (dx > 0 ? 18 : -18) + 'deg)';
+    setTimeout(side.run, reducedMotion() ? 0 : 170);
+  });
+  card.addEventListener('pointercancel', e => { if (e.pointerId === id) { id = null; reset(); } });
+  // tras arrastrar no se dispara el clic de la tarjeta
+  card.addEventListener('click', e => { if (drag) { e.stopPropagation(); e.preventDefault(); drag = false; } }, true);
+  return card;
+}
+
 // ============ vista: Aprender ============
 function startLearn() {
   rollDay();
   const left = Math.max(0, meta.newPerDay - meta.newToday);
   const batch = nextNew(Math.min(BATCH, left || BATCH));
-  session = batch.length ? { type: 'learn', batch, idx: 0, learned: [], skipped: 0 } : null;
+  session = batch.length ? { type: 'learn', batch, idx: 0, learned: [], skipped: 0, hist: [] } : null;
 }
 function learnStep(known) {
   const s = session;
   if (!s || s.type !== 'learn') return;
   const it = s.batch[s.idx];
   const now = Date.now();
+  // lo necesario para volver a esta ficha y deshacer lo que se eligió
+  s.hist.push({ idx: s.idx, h: it.h, rec: cards[it.h] ? cards[it.h].slice() : null, known, batchLen: s.batch.length, skipped: s.skipped, newToday: meta.newToday });
   if (known) {
     setCard(it.h, knownRec(now));
     if (s.skipped < 30) {                       // lo ya sabido no cuenta: entra otro en su lugar
@@ -1188,23 +1306,47 @@ function learnStep(known) {
     location.hash = 'hoy';
   }
 }
+// Vuelve a la ficha anterior del aprendizaje y deshace lo que se eligió con ella.
+function learnBack() {
+  const s = session;
+  if (!s || s.type !== 'learn' || !s.hist || !s.hist.length) return;
+  const u = s.hist.pop();
+  setCard(u.h, u.rec || [0, 0, 0, Date.now(), -1, 0]);   // sin ficha previa: vuelve a «sin aprender»
+  if (!u.known) { s.learned.pop(); meta.newToday = u.newToday; touchCounters(); }
+  s.batch.length = u.batchLen;
+  s.skipped = u.skipped;
+  s.idx = u.idx;
+  s.spoken = -1;
+  render();
+}
 function viewLearn() {
   const s = session;
   const it = s.batch[s.idx];
+  if (meta.autoAudio && it.kind !== 0 && s.spoken !== s.idx) {
+    s.spoken = s.idx;                              // una vez por ficha, aunque se redibuje
+    setTimeout(() => { if (session === s && s.idx === s.spoken) speak(it.h); }, 250);
+  }
   const head = h('div', { class: 'session-head' },
     h('a', { class: 'btn btn-quiet', href: '#hoy' }, icon('back'), 'Salir'),
-    h('span', { class: 'step', text: 'Nuevo ' + (s.idx + 1) + ' de ' + s.batch.length }),
+    h('span', { class: 'step', title: 'Ficha nueva ' + (s.idx + 1) + ' de ' + s.batch.length, text: (s.idx + 1) + ' de ' + s.batch.length }),
+    simpleToggle(),
+    s.hist && s.hist.length ? h('button', { class: 'btn btn-quiet undo', type: 'button', title: 'Volver a la ficha anterior (tecla Z)', onclick: learnBack },
+      icon('undo'), h('span', { class: 'undo-label', text: 'Volver' })) : null,
     h('span', { class: 'dots', 'aria-hidden': 'true' }, s.batch.map((_, i) => h('i', { class: i <= s.idx ? 'on' : '' }))));
   const foot = h('div', { class: 'session-foot' },
     h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => learnStep(true), text: 'Ya lo sabía' }),
     h('button', { class: 'btn btn-primary', type: 'button', onclick: () => learnStep(false) },
       s.idx + 1 < s.batch.length ? 'Siguiente' : 'Repasar lo nuevo', keyHint('Enter')));
-  return [head, itemPanel(it, { learn: true, compact: true }), foot];
+  const card = swipeable(itemPanel(it, { learn: true, compact: meta.simple }), {
+    right: { text: 'Siguiente', cls: 'g3', run: () => learnStep(false) },
+    left: { text: 'Ya lo sabía', cls: 'g4', run: () => learnStep(true) },
+  });
+  return [head, card, foot];
 }
 
 // ============ vista: Repasar ============
-function newReview(items, fresh) {
-  return { type: 'review', queue: items.slice(0, 100), more: Math.max(0, items.length - 100), fresh, done: 0, again: 0, revealed: false, mistakes: null, undo: null, combo: 0, best: 0, xp0: stats().xp };
+function newReview(items, fresh, label) {
+  return { type: 'review', queue: items.slice(0, 100), more: Math.max(0, items.length - 100), fresh, label: label || '', done: 0, again: 0, revealed: false, mistakes: null, undo: null, combo: 0, best: 0, xp0: stats().xp };
 }
 function startReview() {
   const due = dueItems();
@@ -1264,10 +1406,11 @@ function viewReview() {
   const head = h('div', { class: 'session-top' },
     h('div', { class: 'session-head' },
       h('a', { class: 'btn btn-quiet', href: '#hoy' }, icon('back'), 'Salir'),
-      h('span', { class: 'step', text: (s.fresh ? 'Repaso de lo nuevo · ' : '') + 'quedan ' + s.queue.length }),
+      h('span', { class: 'step', text: (s.fresh ? 'Repaso de lo nuevo · ' : s.label ? s.label + ' · ' : '') + 'quedan ' + s.queue.length }),
+      simpleToggle(),
       s.combo >= 3 ? h('span', { class: 'combo', title: 'Aciertos seguidos', text: '×' + s.combo }) : null,
-      s.undo ? h('button', { class: 'btn btn-quiet undo', type: 'button', title: 'Deshacer la última nota (tecla Z)', 'aria-label': 'Deshacer la última nota', onclick: undoGrade },
-        icon('undo'), h('span', { class: 'undo-label', text: 'Deshacer' })) : null),
+      s.undo ? h('button', { class: 'btn btn-quiet undo', type: 'button', title: 'Volver a la ficha anterior para cambiar la nota (tecla Z)', onclick: undoGrade },
+        icon('undo'), h('span', { class: 'undo-label', text: 'Volver' })) : null),
     h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Avance del repaso', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(s.done) },
       h('span', { class: 'bar-fill', style: 'width:' + (100 * s.done / total).toFixed(1) + '%' })));
 
@@ -1287,8 +1430,9 @@ function viewReview() {
     }
     const stage = makeStage(it, { neutral: true });
     liveStages.push(stage);
-    const front = h('section', { class: 'panel' }, h('div', { class: 'front' }, stage.el,
-      h('p', { class: 'prompt', text: '¿Cómo se lee y qué significa?' })));
+    const front = h('section', { class: 'panel tap', onclick: e => { if (!e.target.closest('button, a')) reveal(); } }, h('div', { class: 'front' }, stage.el,
+      h('p', { class: 'prompt', text: '¿Cómo se lee y qué significa? Tocá para ver' }),
+      h('p', { class: 'swipe-hint', text: 'Después deslizá la ficha: → Bien · ← Otra vez' })));
     const foot = h('div', { class: 'session-foot' },
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => reveal() }, 'Mostrar respuesta', keyHint('Espacio')));
     return [head, front, foot];
@@ -1306,7 +1450,11 @@ function viewReview() {
       h('b', { text: labels[G] }),
       h('span', { text: shortInterval(schedule(rec, G, now)[2], now) }),
       keyHint(String(G)))));
-  return [head, itemPanel(it, { compact: true }), verdict, grades];
+  const card = swipeable(itemPanel(it, { compact: meta.simple }), {
+    right: { text: 'Bien', cls: 'g3', run: () => gradeCurrent(3) },
+    left: { text: 'Otra vez', cls: 'g1', run: () => gradeCurrent(1) },
+  });
+  return [head, card, verdict, grades];
 }
 function viewSummary() {
   const s = session;
@@ -1319,6 +1467,7 @@ function viewSummary() {
   const perfect = !s.again && s.done >= 5;
   return [h('section', { class: 'panel summary' },
     news.level || news.medals.length || perfect ? confetti() : null,
+    h('span', { class: 'stamp', lang: 'zh-Hans', 'aria-hidden': 'true', title: news.level || perfect ? '棒 bàng: ¡genial!' : '好 hǎo: bien', text: news.level || perfect ? '棒' : '好' }),
     h('h1', { text: news.level ? '¡Nivel ' + news.level + '!' : s.fresh ? 'Ya son tuyos' : perfect ? '¡Sesión perfecta!' : 'Sesión terminada' }),
     h('p', { class: 'xp-gain' }, h('b', { text: '+' + fmt(Math.max(0, s.xp || 0)) + ' XP' }),
       s.best >= 3 ? h('span', { text: ' · mejor racha ×' + s.best }) : null),
@@ -1349,7 +1498,7 @@ function rowFor(it) {
   return h('li', {}, h('button', { class: 'row', type: 'button', 'data-i': it.i, onclick: () => openDetail(it) },
     h('span', { class: 'row-pos', text: fmt(it.i + 1) }),
     h('span', { class: 'row-h', lang: 'zh-Hans', text: it.h }),
-    h('span', { class: 'row-main' }, h('span', { class: 'row-py', text: it.py }), h('span', { class: 'row-gloss', text: shortGloss(it, 3) })),
+    h('span', { class: 'row-main' }, h('span', { class: 'row-py' }, it.py, isFav(it.h) ? h('span', { class: 'row-star', 'aria-label': 'favorito', text: ' ★' }) : null), h('span', { class: 'row-gloss', text: shortGloss(it, 3) })),
     h('span', { class: 'badge' + (it.level ? ' lv' : ''), text: it.level ? D.bands[it.level - 1] : it.kind === 0 ? 'Pieza' : 'Extra' }),
     h('span', { class: 'dot ' + cls, title: label })));
 }
@@ -1357,7 +1506,7 @@ function viewLista() {
   const opt = (value, text) => h('option', { value, text });
   const bandSel = h('select', { id: 'f-band' }, opt('0', 'Todas'), D.bands.map((b, i) => opt(String(i + 1), b)));
   const kindSel = h('select', { id: 'f-kind' }, opt('all', 'Todo'), opt('p', 'Piezas'), opt('c', 'Caracteres'), opt('w', 'Palabras'));
-  const stSel = h('select', { id: 'f-state' }, opt('all', 'Todo'), opt('new', 'Sin aprender'), opt('seen', 'Aprendido'));
+  const stSel = h('select', { id: 'f-state' }, opt('all', 'Todo'), opt('new', 'Sin aprender'), opt('seen', 'Aprendido'), opt('fav', 'Favoritos'));
   const search = h('input', { id: 'f-q', type: 'search', placeholder: '好, hao, hao3, bueno…', autocomplete: 'off', spellcheck: 'false' });
   bandSel.value = String(listState.band);
   kindSel.value = listState.kind;
@@ -1387,7 +1536,8 @@ function viewLista() {
       if (listState.kind === 'p' && it.kind !== 0) continue;
       if (listState.kind === 'c' && it.kind !== 1 && it.kind !== 3) continue;
       if (listState.kind === 'w' && it.kind !== 2 && it.kind !== 3) continue;
-      if (listState.st !== 'all' && (listState.st === 'new') !== unseen(it)) continue;
+      if (listState.st === 'fav') { if (!isFav(it.h)) continue; }
+      else if (listState.st !== 'all' && (listState.st === 'new') !== unseen(it)) continue;
       if (q) {
         const tier = searchTier(it, query);
         if (tier >= 0) tiers[tier].push(it.i);
@@ -1406,7 +1556,11 @@ function viewLista() {
   let timer = 0;
   bandSel.addEventListener('change', () => { listState.band = +bandSel.value; refresh(); });
   kindSel.addEventListener('change', () => { listState.kind = kindSel.value; refresh(); });
-  stSel.addEventListener('change', () => { listState.st = stSel.value; refresh(); });
+  const favBtn = h('button', { class: 'btn btn-chip fav-filter', type: 'button', title: 'Mostrar solo favoritos' }, icon('star'), 'Favoritos');
+  const syncFav = () => { const on = listState.st === 'fav'; favBtn.classList.toggle('on', on); favBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); };
+  favBtn.addEventListener('click', () => { listState.st = listState.st === 'fav' ? 'all' : 'fav'; stSel.value = listState.st; syncFav(); refresh(); });
+  syncFav();
+  stSel.addEventListener('change', () => { listState.st = stSel.value; syncFav(); refresh(); });
   search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { listState.q = search.value; refresh(); }, 140); });
 
   const io = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting) && shown < matches.length) more(); }, { rootMargin: '700px' });
@@ -1425,7 +1579,7 @@ function viewLista() {
   const field = (label, control, cls) => h('label', { class: 'field' + (cls ? ' ' + cls : '') }, label, control);
   return [
     h('div', { class: 'filters' }, field('Etapa', bandSel), field('Tipo', kindSel), field('Estado', stSel), field('Buscar', search, 'search')),
-    count, rows, empty, sentinel,
+    h('div', { class: 'list-bar' }, count, favBtn), rows, empty, sentinel,
   ];
 }
 
@@ -1549,7 +1703,8 @@ function viewAjustes() {
       field('Ítems nuevos', perDay),
       check('set-pieces', 'pieces', 'Repasar también las piezas'),
       check('set-write', 'write', 'Repasar los caracteres escribiéndolos de memoria'),
-      check('set-audio', 'autoAudio', 'Reproducir el audio al mostrar la respuesta')),
+      check('set-simple', 'simple', 'Tarjetas simples: mientras estudiás, solo lo esencial (carácter, lectura, significado y piezas)'),
+      check('set-audio', 'autoAudio', 'Pronunciar solo cada ficha: al aprenderla y al ver la respuesta')),
     h('section', { class: 'card' },
       h('h2', { text: 'Punto de partida' }),
       h('p', { text: 'Si ya estudiaste chino, salteá las etapas que conocés. Lo salteado igual vuelve a repaso, repartido en las próximas semanas.' }),
@@ -1573,6 +1728,97 @@ function viewAjustes() {
         h('li', {}, 'Animación y práctica de trazos: ', link('https://hanziwriter.org/', 'Hanzi Writer'), ', licencia MIT.'),
         h('li', {}, 'Repaso espaciado: algoritmo ', link('https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm', 'FSRS-4.5'), '.'),
         h('li', {}, 'Orden por piezas y código: ', link('https://github.com/mauroemartinez', 'github.com/mauroemartinez'), '. Lista generada el ' + D.built + '.'))))];
+}
+
+// ============ vista: Reglas ============
+// Todo lo que hace la app, explicado. Los números salen de las mismas constantes del juego.
+function viewReglas() {
+  const card = (title, ...kids) => h('section', { class: 'card rule' }, h('h2', { text: title }), ...kids);
+  const p = text => h('p', { text });
+  const list = items => h('ul', { class: 'rule-list' }, items.map(x => h('li', {}, ...(Array.isArray(x) ? x : [x]))));
+  const b = text => h('b', { text });
+  const k = text => h('kbd', { class: 'kbd-inline', text });
+  const lv = [2, 3, 5, 10].map(n => 'nivel ' + n + ': ' + fmt(levelFloor(n)) + ' XP');
+  return [h('div', { class: 'rules-head' },
+      h('h1', { text: 'Reglas' }),
+      p('Cómo funciona todo: el orden de estudio, los repasos, el juego y cómo se guarda tu progreso.')),
+    h('div', { class: 'settings rules' },
+      card('El método',
+        p('Ninguna palabra aparece antes que sus caracteres, y ningún carácter antes que las piezas con las que se escribe. Dentro de cada nivel HSK, lo más frecuente va primero.'),
+        list([
+          [b('Piezas: '), 'componentes que se repiten en varios caracteres (亻, 氵, 口…). Cada pieza tiene un color, y ese color se ve en el carácter que la usa.'],
+          [b('Caracteres y palabras: '), 'llegan en cuanto tenés todo lo necesario para armarlos.'],
+          [b('Etapas: '), 'HSK 1 a 7-9, más «Extra» con palabras de listas anteriores. Un carácter puede aparecer antes que su nivel si una palabra temprana lo necesita.'],
+        ])),
+      card('Aprender',
+        list([
+          'Se aprende de a 5 fichas. Cada ficha nueva se pronuncia sola (las piezas no tienen sonido propio).',
+          [b('Siguiente: '), 'la ficha pasa a tus repasos. Cuenta para el límite de nuevos por día (se cambia en Ajustes).'],
+          [b('Ya lo sabía: '), 'la ficha se marca como sabida y vuelve más adelante; no cuenta como nueva y entra otra en su lugar.'],
+          [b('Volver: '), 'regresa a la ficha anterior y deshace lo que elegiste.'],
+          'Al terminar el lote, hay un primer repaso de lo nuevo.',
+        ])),
+      card('Repasar',
+        p('El repaso espaciado (algoritmo FSRS-4.5) calcula cuándo estás por olvidar cada ficha y te la muestra justo antes. Primero salen las más atrasadas; dentro del mismo día, mezcladas, y nunca pegadas a las piezas con las que se arman.'),
+        list([
+          [b('Otra vez: '), 'no te acordabas. Vuelve en unos minutos, dentro de la misma sesión, y la ficha suma un fallo.'],
+          [b('Difícil: '), 'te acordaste con esfuerzo. Vuelve antes de lo normal.'],
+          [b('Bien: '), 'te acordaste. El intervalo crece.'],
+          [b('Fácil: '), 'salió sin pensar. El intervalo crece más.'],
+          'Cada botón muestra cuándo vuelve la ficha si lo elegís.',
+          [b('Volver: '), 'deshace la última nota, también desde el resumen final.'],
+          [b('Escribir de memoria: '), 'si lo activás en Ajustes, los caracteres se repasan dibujándolos. Según tus errores, se sugiere una nota.'],
+        ])),
+      card('Gestos y teclas',
+        list([
+          'Deslizá la ficha: en el repaso, a la derecha es Bien y a la izquierda Otra vez; al aprender, derecha es Siguiente e izquierda Ya lo sabía.',
+          'Tocá el frente de la ficha para ver la respuesta.',
+          [k('Espacio'), ' muestra la respuesta · ', k('1'), ' a ', k('4'), ' califican · ', k('Enter'), ' sigue al aprender · ', k('Z'), ' vuelve · ', k('F'), ' marca favorito'],
+          [b('Simple: '), 'el botón de arriba reduce la ficha a lo esencial; tocalo de nuevo para verla completa.'],
+        ])),
+      card('XP y niveles',
+        list([
+          'Cada ficha aprendida da 10 XP, y cada repaso suma 5 XP más (hasta 12 repasos por ficha).',
+          'Tu XP sale de tus fichas: no se pierde ni se puede inflar.',
+          'Cada nivel pide 60 XP más que el anterior: ' + lv.join(' · ') + '.',
+        ])),
+      card('Meta del día',
+        list([
+          'Cuenta las fichas que tocaste hoy: aprendidas o repasadas.',
+          'La meta es el doble de tus nuevos por día (con 15 nuevos, son 30 fichas).',
+          'El día de estudio cambia a las 4 de la mañana: si estudiás a la 1, cuenta para el día anterior.',
+        ])),
+      card('Racha y días de descanso',
+        list([
+          [b('Racha 火: '), 'días seguidos en los que estudiaste algo. Hoy todavía no la corta: tenés hasta las 4 de la mañana.'],
+          [b('Días de descanso 护: '), 'por cada ' + FREEZE_EVERY + ' días seguidos de estudio ganás 1, y podés juntar hasta ' + FREEZE_MAX + '.'],
+          'Si un día no estudiás, se gasta un día de descanso solo y la racha sigue. Ese día no suma, pero tampoco la corta.',
+          'Si no te quedan días de descanso, la racha vuelve a cero, y también los descansos.',
+          'Cuando se usa uno, «Hoy» te avisa.',
+        ])),
+      card('Medallas',
+        h('ul', { class: 'medals rule-medals' }, MEDALS.map(m => h('li', { class: 'medal on' },
+          h('span', { class: 'medal-h', lang: 'zh-Hans', 'aria-hidden': 'true', text: m[0] }),
+          h('span', { class: 'medal-t' }, h('b', { text: m[1] }), h('br'), m[2])))),
+        p('Se ganan solas y no se pierden: dependen de tu progreso.')),
+      card('Favoritos y repasos especiales',
+        list([
+          'La estrella ☆ de cada ficha la marca como favorita.',
+          [b('Repasar favoritos: '), 'en «Hoy», repasa solo tus favoritos ya aprendidos, cuando quieras.'],
+          [b('Repasar difíciles: '), 'las fichas que más fallaste o que más te cuestan, hasta 30.'],
+          'En Lista, el filtro «Favoritos» las muestra todas.',
+        ])),
+      card('Buscar',
+        list([
+          'Por carácter (好), por significado en español o inglés (bueno) o por pinyin.',
+          'Pinyin sin tonos (hao) o con el tono en número (hao3, zai4jian4). La v reemplaza a la ü (nv = nǚ).',
+        ])),
+      card('Tu progreso',
+        list([
+          'Se guarda solo en este navegador cada vez que estudiás, y se puede tener la página abierta en varias pestañas.',
+          'Para pasarlo a otro dispositivo: Ajustes → Descargar copia, y allá Cargar copia. Se combina con lo que haya: queda lo más nuevo de cada ficha.',
+          'Si borrás los datos del navegador, se pierde: conviene descargar una copia de vez en cuando.',
+        ])))];
 }
 
 // ============ detalle ============
@@ -1629,7 +1875,7 @@ function render(keepScroll) {
   liveStages.forEach(s => s.stop());
   liveStages.length = 0;
   if (listCtl) { listCtl.io.disconnect(); listCtl = null; }
-  const tab = current === 'lista' || current === 'ajustes' ? current : 'hoy';
+  const tab = current === 'lista' || current === 'ajustes' || current === 'reglas' ? current : 'hoy';
   document.querySelectorAll('[data-nav]').forEach(a => {
     if (a.dataset.nav === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -1638,6 +1884,7 @@ function render(keepScroll) {
   let nodes;
   if (current === 'lista') nodes = viewLista();
   else if (current === 'ajustes') nodes = viewAjustes();
+  else if (current === 'reglas') nodes = viewReglas();
   else if (session && session.type === 'learn') nodes = viewLearn();
   else if (session && session.type === 'review') nodes = viewReview();
   else if (session && session.type === 'summary') nodes = viewSummary();
@@ -1652,11 +1899,17 @@ function route() {
     if (!session || session.type !== 'learn') startLearn();
   } else if (name === 'repasar') {
     if (!session || (session.type !== 'review' && session.type !== 'summary')) startReview();
+  } else if (name === 'repasar-favoritos' || name === 'repasar-dificiles') {
+    if (!session || (session.type !== 'review' && session.type !== 'summary')) {
+      const fav = name === 'repasar-favoritos';
+      const items = fav ? shuffle(favItems()) : hardItems();
+      session = items.length ? newReview(items, false, fav ? 'Favoritos' : 'Difíciles') : null;
+    }
   } else {
     session = null;
   }
-  if ((name === 'aprender' || name === 'repasar') && !session) { location.replace('#hoy'); return; }
-  current = ['lista', 'ajustes', 'aprender', 'repasar'].includes(name) ? name : 'hoy';
+  if ((name === 'aprender' || name.startsWith('repasar')) && !session) { location.replace('#hoy'); return; }
+  current = name.startsWith('repasar') ? 'repasar' : ['lista', 'ajustes', 'reglas', 'aprender'].includes(name) ? name : 'hoy';
   render();
 }
 document.addEventListener('keydown', e => {
@@ -1666,9 +1919,15 @@ document.addEventListener('keydown', e => {
   if (e.key === 'z' || e.key === 'Z') {              // deshacer la última nota, con o sin Ctrl
     const s = session.type === 'summary' ? session.prev : session;
     if (s && s.type === 'review' && s.undo) { e.preventDefault(); undoGrade(); }
+    else if (session.type === 'learn') { e.preventDefault(); learnBack(); }
     return;
   }
   if (e.ctrlKey || e.metaKey || (tag && /^(BUTTON|A)$/.test(tag))) return;
+  if ((e.key === 'f' || e.key === 'F') && (session.type === 'learn' || (session.type === 'review' && session.revealed))) {
+    const star = document.querySelector('main .star');
+    if (star) { e.preventDefault(); star.click(); }
+    return;
+  }
   if (session.type === 'learn' && e.key === 'Enter') { e.preventDefault(); learnStep(false); }
   else if (session.type === 'review' && !session.revealed && (e.key === ' ' || e.key === 'Enter') && !canWrite(session.queue[0])) { e.preventDefault(); reveal(); }
   else if (session.type === 'review' && session.revealed && e.key >= '1' && e.key <= '4') { e.preventDefault(); gradeCurrent(+e.key); }
