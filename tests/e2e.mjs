@@ -173,13 +173,114 @@ async function racha() {
   await p.close();
 }
 
+// ===================================================================== favoritos y audio
+async function favoritos() {
+  console.log('\n# Favoritos, repasos especiales y audio');
+  const p = await desktop();
+  await p.goto(BASE);
+  const hz = await p.eval(`HP.items.slice(0, 10).map(it => it.h)`);
+  await p.storage(`(() => {
+    const now = Date.now(); const cards = {};
+    ${JSON.stringify(hz)}.forEach((h, i) => { cards[h] = [9, i < 2 ? 8 : 5, now + 5 * ${DAY}, now - ${DAY}, 3, i < 2 ? 2 : 0]; });
+    localStorage.setItem('hp1.cards', JSON.stringify(cards));
+  })()`);
+  ok(await p.eval(`HP.meta().autoAudio === true && HP.meta().v === 2`), 'el audio automático viene activado');
+
+  await p.eval(`location.hash = '#lista'`);
+  await p.waitFor(`document.querySelector('.rows .row')`);
+  await p.click('.rows .row', 4);
+  await p.waitFor(`document.querySelector('#detail[open] .star')`);
+  const h4 = await p.eval(`HP.items[4].h`);
+  await p.click('#detail .star');
+  ok(await p.eval(`document.querySelector('#detail .star').classList.contains('on') && document.querySelector('#detail .star').getAttribute('aria-pressed') === 'true'`), 'la estrella se activa en el detalle');
+  await p.clickText('Cerrar', '#detail button');
+  await sleep(600);
+  await p.goto(BASE + 'styles.css', 'none');
+  await p.goto(BASE + '#lista');
+  ok(await p.eval(`HP.meta().favs[${JSON.stringify(h4)}][0] === 1`), 'el favorito queda guardado al recargar');
+  await p.click('.fav-filter');
+  await sleep(200);
+  ok(await p.eval(`document.querySelectorAll('.rows .row').length === 1 && !!document.querySelector('.row-star')`), 'la lista filtra favoritos y los marca con ★');
+  await p.eval(`(() => { const s = document.querySelector('#f-state'); s.value = 'all'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+
+  await p.eval(`location.hash = '#hoy'`);
+  await sleep(300);
+  const extra = await p.eval(`[...document.querySelectorAll('.extra-reviews a')].map(a => a.textContent.trim())`);
+  ok(extra.join('|') === 'Favoritos 1|Difíciles 2', 'Hoy ofrece repasar favoritos y difíciles', extra);
+  await p.clickText('Favoritos', '.extra-reviews a');
+  await p.waitFor(`document.querySelector('.session-top')`);
+  ok(await p.eval(`document.querySelector('.step').textContent`) === 'Favoritos · quedan 1', 'repaso de favoritos con solo esa ficha');
+  await p.key(' ');
+  await p.waitFor(`document.querySelector('.grades')`);
+  await p.key('f');
+  ok(await p.eval(`!HP.meta().favs[${JSON.stringify(h4)}][0]`), 'la tecla F quita el favorito durante el repaso');
+  await p.eval(`location.hash = '#hoy'`);
+  await sleep(200);
+
+  // audio: se registra lo que la página manda a pronunciar
+  const voices = await p.eval(`new Promise(r => { const v = speechSynthesis.getVoices(); if (v.length) return r(v); speechSynthesis.onvoiceschanged = () => r(speechSynthesis.getVoices()); setTimeout(() => r(speechSynthesis.getVoices()), 1500); }).then(v => v.some(x => /^(zh|cmn)/i.test(x.lang) && !/HK|yue/i.test(x.lang)))`);
+  if (voices) {
+    await p.eval(`window.__said = []; speechSynthesis.speak = u => window.__said.push(u.text);`);
+    await p.clickText('Aprender');
+    await p.waitFor(`document.querySelector('.session-head')`);
+    // las piezas no tienen pronunciación propia: se avanza hasta pasar por caracteres
+    for (let i = 0; i < 4; i++) { await sleep(450); await p.key('Enter'); }
+    await sleep(450);
+    const said = await p.eval(`window.__said`);
+    const shown = await p.eval(`HP.items.slice(10, 15).filter(it => it.kind !== 0).map(it => it.h)`);
+    ok(said.length >= 1 && said.every(t => shown.includes(t)), 'cada ficha nueva se pronuncia sola (las piezas no)', { said, shown });
+  } else {
+    console.log('  (sin voz china en este navegador: no se prueba el audio)');
+  }
+  consoleErrors.push(...p.logs);
+  await p.close();
+}
+
+// ===================================================================== volver al aprender
+async function volver() {
+  console.log('\n# Volver a la ficha anterior al aprender');
+  const p = await desktop();
+  await p.storage(`localStorage.clear(); localStorage.setItem('hp1.meta', JSON.stringify({ v: 2, autoAudio: false }))`);
+  await p.clickText('Aprender 5 nuevos');
+  await p.waitFor(`document.querySelector('.session-head')`);
+  ok(await p.eval(`!document.querySelector('.undo')`), 'en la primera ficha no hay «Volver»');
+  const first = await p.eval(`document.querySelector('.reading').textContent`);
+  await p.clickText('Ya lo sabía');
+  await p.waitFor(`document.querySelector('.step').textContent.startsWith('2 de')`);
+  await p.clickText('Volver');
+  await p.waitFor(`document.querySelector('.step').textContent.startsWith('1 de')`);
+  ok(await p.eval(`document.querySelector('.reading').textContent`) === first, 'Volver muestra la ficha anterior');
+  ok(await p.eval(`HP.cards()[HP.items[0].h][4] === -1 && document.querySelector('.step').textContent === '1 de 5'`), 'y deshace «Ya lo sabía»');
+  await p.key('Enter');
+  await p.waitFor(`document.querySelector('.step').textContent.startsWith('2 de')`);
+  ok(await p.eval(`HP.meta().newToday`) === 1, 'aprenderla cuenta 1 nuevo');
+  await p.key('z');
+  await p.waitFor(`document.querySelector('.step').textContent.startsWith('1 de')`);
+  ok(await p.eval(`HP.meta().newToday === 0 && HP.cards()[HP.items[0].h][4] === -1`), 'la tecla Z vuelve y descuenta el nuevo');
+  ok(await p.eval(`!!document.querySelector('.info .sub') && !document.querySelector('.see-all')`), 'por defecto la tarjeta va completa, sin «Ver todo»');
+  await p.clickText('Simple', 'button');
+  ok(await p.eval(`HP.meta().simple === true && !document.querySelector('.info .uses')`), 'el botón Simple reduce la tarjeta');
+  await p.clickText('Simple', 'button');
+  // deslizar la ficha hacia la derecha equivale a «Siguiente»
+  await sleep(500);
+  const at = await p.eval(`(() => { const r = document.querySelector('.reading').getBoundingClientRect(); return [r.x + 20, r.y + r.height / 2]; })()`);
+  await p.drag(Array.from({ length: 12 }, (_, i) => [at[0] + i * 30, at[1]]));
+  ok(await until(() => p.eval(`document.querySelector('.step').textContent`), '2 de 5') === '2 de 5', 'deslizar la ficha a la derecha pasa a la siguiente');
+  await p.eval(`location.hash = '#reglas'`);
+  await p.waitFor(`document.querySelector('.rules')`);
+  const rules = await p.eval(`({ text: document.querySelector('.rules').textContent, medals: document.querySelectorAll('.rule-medals .medal').length, tab: document.querySelector('[data-nav=reglas]').getAttribute('aria-current') })`);
+  ok(rules.tab === 'page' && rules.medals === 13 && /cada 3 días seguidos de estudio ganás 1, y podés juntar hasta 3/.test(rules.text), 'Reglas explica la racha, los descansos y las 13 medallas');
+  consoleErrors.push(...p.logs);
+  await p.close();
+}
+
 // ===================================================================== una pantalla
 async function pantalla() {
   console.log('\n# Estudio en una sola pantalla');
   for (const [w, hgt] of [[390, 844], [360, 740]]) {
     const p = await openPage({ width: w, height: hgt, dpr: 1 });
-    await p.storage(`localStorage.clear()`);
-    // la página no scrollea y la ficha entra entera en su caja
+    await p.storage(`localStorage.clear(); localStorage.setItem('hp1.meta', JSON.stringify({ v: 2, simple: true, autoAudio: false }))`);
+    // con tarjetas simples, la página no scrollea y la ficha entra entera en su caja
     const fits = () => p.eval(`(() => { const doc = document.scrollingElement; const panel = document.querySelector('main > .panel'); return { page: doc.scrollHeight <= innerHeight + 1, panel: !panel || panel.scrollHeight <= panel.clientHeight + 1 }; })()`);
     const bad = [];
     await p.clickText('Aprender 5 nuevos');
@@ -202,7 +303,7 @@ async function pantalla() {
       if (!f.page || !f.panel) bad.push('dorso ' + (i + 1) + ' ' + JSON.stringify(f));
       await p.key('3');
     }
-    ok(bad.length === 0, `${w}×${hgt}: aprender y repasar sin scroll`, bad);
+    ok(bad.length === 0, `${w}×${hgt}: tarjetas simples: aprender y repasar sin scroll`, bad);
     ok(await p.eval(`getComputedStyle(document.querySelector('.top')).display === 'none' && getComputedStyle(document.querySelector('.nav')).display === 'none'`), `${w}×${hgt}: durante el estudio no se ven cabecera ni pestañas`);
     consoleErrors.push(...p.logs);
     await p.close();
@@ -282,9 +383,9 @@ async function pestanas() {
   await a.clickText('Aprender 5 nuevos');
   await a.waitFor(`document.querySelector('.session-head')`);
   await a.clickText('Siguiente');
-  await a.waitFor(`document.querySelector('.step').textContent.startsWith('Nuevo 2')`);
+  await a.waitFor(`document.querySelector('.step').textContent.startsWith('2 de')`);
   await a.clickText('Siguiente');
-  await a.waitFor(`document.querySelector('.step').textContent.startsWith('Nuevo 3')`);
+  await a.waitFor(`document.querySelector('.step').textContent.startsWith('3 de')`);
   ok(await until(() => stored(a), 2) === 2, 'A guarda 2 fichas');
   ok(await until(() => count(b), 2) === 2, 'B, abierta desde antes, las recibe');
   ok(await until(() => b.eval(`document.querySelector('.big-num').textContent`), '2pendientes') === '2pendientes', 'B redibuja «Hoy»');
@@ -362,7 +463,7 @@ async function pestanas() {
 let crashed = null;
 try {
   await start();
-  for (const part of [busqueda, repaso, racha, pantalla, escritura, pestanas]) {
+  for (const part of [busqueda, repaso, racha, favoritos, volver, pantalla, escritura, pestanas]) {
     try { await part(); } catch (e) { fails++; console.log('FALLA la parte se cortó: ' + e.message); }
   }
 } catch (e) {
