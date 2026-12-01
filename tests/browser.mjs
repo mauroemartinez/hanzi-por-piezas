@@ -72,12 +72,37 @@ export async function stop() {
     ws.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
     await sleep(600);
   } catch { /* ya estaba cerrado */ }
-  for (const c of children) { try { c.kill(); } catch { /* ya terminó */ } }
+  const started = children.length > 0;
+  for (const c of children) killTree(c);
+  children.length = 0;
+  // start() no arranca con los puertos en uso: lo que siga escuchando ahí es nuestro.
+  if (started && (await answers(BASE) || await answers(`http://127.0.0.1:${CDP_PORT}/json/version`))) killListeners([APP_PORT, CDP_PORT]);
   if (profile) {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 8; i++) {
       try { fs.rmSync(profile, { recursive: true, force: true }); break; } catch { await sleep(400); }
     }
+    profile = null;
   }
+}
+
+// En Windows, `python` suele ser un lanzador que deja al intérprete real como proceso
+// hijo: matar solo al lanzador puede dejar el servidor vivo y el puerto ocupado para la
+// próxima corrida. Se termina el árbol entero.
+function killTree(child) {
+  try {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    else child.kill();
+  } catch { /* ya terminó */ }
+}
+function killListeners(ports) {
+  if (process.platform !== 'win32') return;
+  try {
+    const out = spawnSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'utf8' }).stdout || '';
+    for (const line of out.split('\n')) {
+      const m = line.match(/^\s*TCP\s+\S+:(\d+)\s+\S+\s+LISTENING\s+(\d+)/);
+      if (m && ports.includes(+m[1])) spawnSync('taskkill', ['/PID', m[2], '/T', '/F'], { stdio: 'ignore' });
+    }
+  } catch { /* sin netstat: queda lo que hizo killTree */ }
 }
 
 export async function openPage(opts = {}) {
