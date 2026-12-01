@@ -211,6 +211,44 @@ button.cell:hover { border-color: var(--accent); }
 .week td { font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; line-height: 1.3; text-align: center; padding: 0; font-variant-numeric: tabular-nums; }
 .week td.zero { color: var(--ink-2); font-weight: 500; }
 
+/* ---------- juego: nivel, meta del día, medallas ---------- */
+.player { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px 18px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px 22px; align-items: center; }
+.player-goal { display: flex; align-items: center; gap: 12px; }
+.player-goal p { display: flex; flex-direction: column; line-height: 1.25; }
+.player-goal b { font-family: var(--font-display); font-size: 1.25rem; }
+.player-goal span { color: var(--ink-2); font-size: .85rem; }
+.ring { width: 56px; height: 56px; flex: none; }
+.ring circle { fill: none; stroke-width: 7; }
+.ring-bg { stroke: var(--surface-2); }
+.ring-fg { stroke: var(--accent); stroke-linecap: round; }
+.player-level { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.player-line { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.player-line b { font-family: var(--font-display); font-size: 1.15rem; }
+.flame { margin-left: auto; display: inline-flex; align-items: baseline; gap: 5px; font-weight: 600; font-size: .9rem; color: var(--hard); }
+.flame [lang] { font-family: var(--font-hanzi); }
+.medals { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; }
+.medal { display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; color: var(--ink-2); }
+.medal-h { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-kai); font-size: 1.6rem; line-height: 1; border: 2px dashed var(--line); color: var(--grid-strong); }
+.medal-t { font-size: .78rem; font-weight: 500; line-height: 1.2; }
+.medal.on { color: var(--ink); }
+.medal.on .medal-h { border: 2px solid var(--accent); background: var(--accent-soft); color: var(--accent); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.combo { font-family: var(--font-display); font-weight: 700; color: var(--hard); font-variant-numeric: tabular-nums; }
+.xp-gain { color: var(--ink-2); }
+.xp-gain b { font-family: var(--font-display); font-size: 1.3rem; color: var(--accent); }
+.summary { position: relative; overflow: hidden; }
+.summary .medals.new { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; }
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti i { position: absolute; top: -12px; width: 8px; height: 12px; border-radius: 2px; opacity: 0; }
+@media (max-width: 520px) { .player { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: no-preference) {
+  .confetti i { animation: confetti-fall 2s ease-in forwards; }
+  .medals.new .medal-h { animation: medal-pop .5s ease-out; }
+  .combo { animation: medal-pop .25s ease-out; }
+}
+@keyframes confetti-fall { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 0; transform: translateY(420px) rotate(540deg); } }
+@keyframes medal-pop { 0% { transform: scale(.6); } 70% { transform: scale(1.12); } 100% { transform: scale(1); } }
+
 /* ---------- ficha de estudio ---------- */
 .session-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .session-top { display: flex; flex-direction: column; gap: 6px; }
