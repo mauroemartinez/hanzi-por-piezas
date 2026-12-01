@@ -273,6 +273,24 @@ function glyphSvg(data, colorOf) {
   return svg;
 }
 const pieceVar = i => 'var(--p' + (i % 6) + ')';
+// Hanzi Writer solo entiende hex y rgb: los colores del tema (oklch) se pasan por un
+// canvas de un píxel para obtener su rgb.
+const rgbCache = new Map();
+function rgbOf(color) {
+  if (!rgbCache.has(color)) {
+    let out = color;
+    try {
+      const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#000';
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+      out = 'rgb(' + r + ',' + g + ',' + b + ')';
+    } catch (e) { /* queda el color tal cual */ }
+    rgbCache.set(color, out);
+  }
+  return rgbCache.get(color);
+}
 
 const liveStages = [];
 const dialogStages = [];
@@ -317,7 +335,7 @@ function makeStage(it, opts = {}) {
 
   function hwOptions(size, extra) {
     const cs = getComputedStyle(document.documentElement);
-    const tok = name => cs.getPropertyValue(name).trim();
+    const tok = name => rgbOf(cs.getPropertyValue(name).trim());
     return Object.assign({
       width: size, height: size, padding: Math.round(size * 0.08),
       strokeColor: tok('--ink'), outlineColor: tok('--outline'),
@@ -562,14 +580,41 @@ function markStudied() {
     touchCounters();
   }
 }
-function streak() {
-  const set = new Set(meta.days);
-  let t = Date.now();
-  if (!set.has(dayKey(t))) t -= DAY;
-  let n = 0;
-  while (set.has(dayKey(t))) { n++; t -= DAY; }
-  return n;
+// Racha con días de descanso: cada 3 días estudiados se gana 1 (se juntan hasta 3).
+// Un día sin estudiar gasta uno y la racha sigue (ese día no suma); sin descansos, se
+// corta. Se recalcula siempre desde los días estudiados: no hay nada más que guardar.
+const FREEZE_EVERY = 3;
+const FREEZE_MAX = 3;
+function nextDayKey(k) {
+  const [y, m, d] = k.split('-').map(Number);
+  const t = new Date(y, m - 1, d + 1, 12);
+  return t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate());
 }
+function streakInfo() {
+  const days = [...new Set(meta.days.filter(k => /^\d{4}-\d\d-\d\d$/.test(k)))].sort();
+  const out = { run: 0, freezes: 0, used: [] };
+  if (!days.length) return out;
+  const studied = new Set(days);
+  const today = dayKey();
+  let earned = 0;                                 // días estudiados desde el último descanso ganado
+  for (let k = days[0], guard = 0; k <= today && guard < 3000; k = nextDayKey(k), guard++) {
+    if (studied.has(k)) {
+      out.run++;
+      if (++earned === FREEZE_EVERY) { earned = 0; out.freezes = Math.min(FREEZE_MAX, out.freezes + 1); }
+    } else if (k === today) {
+      break;                                      // hoy todavía hay tiempo
+    } else if (out.freezes > 0) {
+      out.freezes--;
+      out.used.push(k);
+    } else {
+      out.run = 0;
+      earned = 0;
+      out.used = [];
+    }
+  }
+  return out;
+}
+function streak() { return streakInfo().run; }
 
 // ============ repaso espaciado: FSRS-4.5 ============
 const W = [0.4872, 1.4003, 3.7145, 13.8206, 5.1618, 1.2298, 0.8975, 0.031, 1.6474, 0.1367, 1.0461, 2.1072, 0.0793, 0.3246, 1.587, 0.2272, 2.8755];
@@ -854,8 +899,10 @@ function sensesList(it, max) {
   }
   return list;
 }
+// compact: la ficha de una sesión, que entra en una sola pantalla; lo demás queda a un toque.
 function infoBlock(it, opts) {
   const full = !!opts.full;
+  const compact = !!opts.compact;
   const single = [...it.h].length === 1;
   const info = h('div', { class: 'info' });
   const strokeBadge = h('span', { class: 'badge', hidden: true });
@@ -864,16 +911,18 @@ function infoBlock(it, opts) {
     it.kind === 0 ? null : h('span', { class: 'badge lv', text: levelLabel(it) }),
     h('span', { class: 'badge', text: 'n.º ' + fmt(it.i + 1) }),
     strokeBadge));
-  info.append(readingLine(it), sensesList(it, full ? 12 : 5));
+  info.append(readingLine(it), sensesList(it, full ? 12 : compact ? 3 : 5));
   const ahead = it.kind !== 0 && (it.level ? it.level > it.band : it.band < D.bands.length);
-  if (ahead && USED[it.i].length) {
+  if (ahead && USED[it.i].length && !compact) {
     info.append(h('p', { class: 'origin' }, 'Aparece en la etapa ' + D.bands[it.band - 1] + ' porque hace falta para escribir ',
       h('span', { class: 'zh', lang: 'zh-Hans', text: ITEMS[USED[it.i][0]].h }), '.'));
   }
   if (full && senses(it).lang === 'es') {
     info.append(h('p', { class: 'forms' }, h('span', {}, h('b', { text: 'En inglés: ' }), it.en.join('; '))));
   }
-  if (it.x.f && !full && senses(it).lang === 'es') {
+  if (compact) {
+    // sin otras lecturas: están en «Ver todo»
+  } else if (it.x.f && !full && senses(it).lang === 'es') {
     // Las otras lecturas solo tienen glosa en inglés: en la ficha en español se nombran y
     // el detalle completo las explica. Un nombre propio que suena igual no es otra lectura.
     const others = [...new Set(it.x.f.map(f => f[0]))].filter(py => py.toLowerCase() !== it.py.toLowerCase());
@@ -904,6 +953,10 @@ function infoBlock(it, opts) {
     if (p.childNodes.length > 1) info.append(p);
   } else if (single && !parts.length && it.kind !== 0) {
     info.append(h('p', { class: 'origin', text: 'Se aprende entero: no se divide en piezas.' }));
+  }
+  if (compact) {
+    info.append(h('button', { class: 'btn btn-quiet see-all', type: 'button', onclick: () => openDetail(it) }, 'Ver todo: usos, lecturas y más'));
+    return { info, strokeBadge };
   }
   const users = USED[it.i];
   if (users.length) {
@@ -982,7 +1035,8 @@ const levelFloor = n => 60 * n * (n - 1) / 2;       // XP con que se llega al ni
 function gameState(st = stats()) {
   let level = 1;
   while (levelFloor(level + 1) <= st.xp) level++;
-  const g = { st, run: streak(), goal: meta.newPerDay * 2, level, into: st.xp - levelFloor(level), span: levelFloor(level + 1) - levelFloor(level) };
+  const sk = streakInfo();
+  const g = { st, run: sk.run, freezes: sk.freezes, usedYesterday: sk.used.includes(dayKey(Date.now() - DAY)), goal: meta.newPerDay * 2, level, into: st.xp - levelFloor(level), span: levelFloor(level + 1) - levelFloor(level) };
   g.medals = MEDALS.map(m => m[3](g));
   return g;
 }
@@ -1016,7 +1070,11 @@ function playerCard(g) {
     h('div', { class: 'player-level' },
       h('p', { class: 'player-line' }, h('b', { text: 'Nivel ' + g.level }),
         h('span', { class: 'muted small', text: fmt(g.into) + ' / ' + fmt(g.span) + ' XP' }),
-        g.run ? h('span', { class: 'flame', title: 'Días seguidos' }, h('span', { lang: 'zh-Hans', 'aria-hidden': 'true', text: '火' }), fmt(g.run) + plural(g.run, ' día', ' días')) : null),
+        g.run ? h('span', { class: 'flame', title: 'Días seguidos' }, h('span', { lang: 'zh-Hans', 'aria-hidden': 'true', text: '火' }), fmt(g.run) + plural(g.run, ' día', ' días')) : null,
+        g.run || g.freezes ? h('span', { class: 'shield', title: 'Días de descanso: cada 3 días seguidos ganás uno (hasta 3). Si un día no estudiás, se usa uno y la racha sigue.' },
+          h('span', { lang: 'zh-Hans', 'aria-hidden': 'true', text: '护' }), g.freezes + '/' + FREEZE_MAX,
+          h('span', { class: 'sr-only', text: plural(g.freezes, ' día de descanso', ' días de descanso') })) : null),
+      g.usedYesterday ? h('p', { class: 'rest-note', text: 'Ayer no estudiaste: se usó un día de descanso y tu racha sigue.' }) : null,
       h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Avance hacia el nivel ' + (g.level + 1), 'aria-valuemin': '0', 'aria-valuemax': String(g.span), 'aria-valuenow': String(g.into) },
         h('span', { class: 'bar-fill', style: 'width:' + (100 * g.into / g.span).toFixed(1) + '%' }))));
 }
@@ -1091,7 +1149,9 @@ function viewHoy() {
     h('p', { class: 'foot-note', text: 'Cada etapa incluye las palabras de ese nivel y las piezas y caracteres que hacen falta para escribirlas.' }));
 
   const note = h('p', { class: 'foot-note', 'data-sync': '1', text: SYNC_TEXT[sync.state] });
-  return [st.learned ? playerCard(g) : HERO, h('div', { class: 'actions' }, review, learn), path, st.learned ? medals : null, note];
+  return [st.learned ? playerCard(g) : HERO,
+    h('div', { class: 'dash' }, h('div', { class: 'dash-main' }, h('div', { class: 'actions' }, review, learn), st.learned ? medals : null), path),
+    note];
 }
 
 // ============ vista: Aprender ============
@@ -1139,7 +1199,7 @@ function viewLearn() {
     h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => learnStep(true), text: 'Ya lo sabía' }),
     h('button', { class: 'btn btn-primary', type: 'button', onclick: () => learnStep(false) },
       s.idx + 1 < s.batch.length ? 'Siguiente' : 'Repasar lo nuevo', keyHint('Enter')));
-  return [head, itemPanel(it, { learn: true }), foot];
+  return [head, itemPanel(it, { learn: true, compact: true }), foot];
 }
 
 // ============ vista: Repasar ============
@@ -1246,7 +1306,7 @@ function viewReview() {
       h('b', { text: labels[G] }),
       h('span', { text: shortInterval(schedule(rec, G, now)[2], now) }),
       keyHint(String(G)))));
-  return [head, itemPanel(it, {}), verdict, grades];
+  return [head, itemPanel(it, { compact: true }), verdict, grades];
 }
 function viewSummary() {
   const s = session;
@@ -1421,9 +1481,10 @@ function viewAjustes() {
     const fallback = () => { io.focus(); io.select(); ioMsg.textContent = 'Quedó en el cuadro: copialo desde ahí.'; };
     try { navigator.clipboard.writeText(text).then(() => { ioMsg.textContent = 'Copiado al portapapeles.'; }, fallback); } catch (e) { fallback(); }
   } });
-  const importBtn = h('button', { class: 'btn btn-chip', type: 'button', text: 'Importar', onclick: () => {
+  // Importar combina: queda lo más nuevo de cada ficha, y se suman los días estudiados.
+  const importText = text => {
     let data = null;
-    try { data = JSON.parse(io.value); } catch (e) { data = null; }
+    try { data = JSON.parse(text); } catch (e) { data = null; }
     if (!data || typeof data.cards !== 'object' || !data.cards) { ioMsg.textContent = 'Eso no parece una copia de Hanzi por piezas.'; return; }
     let n = 0;
     for (const k in data.cards) {
@@ -1431,9 +1492,29 @@ function viewAjustes() {
       if (!validRec(r) || !BY_H.has(k)) continue;
       if (!cards[k] || r[3] > cards[k][3]) { setCard(k, r.slice(0, 6)); n++; }
     }
+    if (data.meta && typeof data.meta === 'object') { mergeMeta(data.meta); touchCounters(); }
     saveNow();
     ioMsg.textContent = n ? (n === 1 ? 'Se importó 1 ficha.' : 'Se importaron ' + fmt(n) + ' fichas.') : 'No había nada más nuevo que lo que ya tenés.';
-  } });
+  };
+  const importBtn = h('button', { class: 'btn btn-chip', type: 'button', text: 'Importar lo pegado', onclick: () => importText(io.value) });
+  const backupJson = () => JSON.stringify({ app: 'hanzi-por-piezas', v: 1, saved: new Date().toISOString(), cards, meta });
+  const downloadBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: () => {
+    const url = URL.createObjectURL(new Blob([backupJson()], { type: 'application/json' }));
+    const a = h('a', { href: url, download: 'hanzi-por-piezas-' + dayKey() + '.json' });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    ioMsg.textContent = 'Listo: quedó en tus descargas.';
+  } }, 'Descargar copia');
+  const fileIn = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+  fileIn.addEventListener('change', () => {
+    const f = fileIn.files && fileIn.files[0];
+    if (!f) return;
+    f.text().then(importText, () => { ioMsg.textContent = 'No se pudo leer el archivo.'; });
+    fileIn.value = '';
+  });
+  const uploadBtn = h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => fileIn.click() }, 'Cargar copia');
 
   // reinicio
   const resetBox = h('div', { class: 'inline' });
@@ -1474,10 +1555,14 @@ function viewAjustes() {
       h('p', { text: 'Si ya estudiaste chino, salteá las etapas que conocés. Lo salteado igual vuelve a repaso, repartido en las próximas semanas.' }),
       field('Nivel que ya sabés', start), startMsg),
     h('section', { class: 'card' },
-      h('h2', { text: 'Tu progreso' }),
+      h('h2', { text: 'Guardar tu progreso' }),
       h('p', { class: 'status', 'data-sync': '1', text: SYNC_TEXT[sync.state] }),
-      h('div', { class: 'inline' }, exportBtn, importBtn, ioMsg),
-      field('Copia de seguridad', io),
+      h('p', { text: 'Se guarda solo, cada vez que estudiás. Para pasarlo a otro dispositivo o navegador, descargá una copia y cargala allá: se combina con lo que haya, sin borrar nada.' }),
+      h('div', { class: 'inline' }, downloadBtn, uploadBtn, fileIn),
+      h('details', { class: 'more-io' }, h('summary', { text: 'Copiar y pegar como texto' }),
+        h('div', { class: 'inline' }, exportBtn, importBtn),
+        field('Copia de seguridad', io)),
+      h('p', { class: 'small muted', role: 'status' }, ioMsg),
       resetBox),
     h('section', { class: 'card' },
       h('h2', { text: 'Datos y licencias' }),
@@ -1548,6 +1633,8 @@ function render(keepScroll) {
   document.querySelectorAll('[data-nav]').forEach(a => {
     if (a.dataset.nav === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
+  // la vista decide el ancho y, en el celu, si se ve la barra de pestañas
+  document.body.dataset.view = tab !== 'hoy' ? tab : session ? 'estudio' : 'hoy';
   let nodes;
   if (current === 'lista') nodes = viewLista();
   else if (current === 'ajustes') nodes = viewAjustes();
@@ -1628,6 +1715,7 @@ async function boot() {
   loadLocal();
   rollDay();
   initAudio();
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* sin API */ }
   upgradeHero();
   window.HP = { items: ITEMS, cards: () => cards, meta: () => meta, schedule, attachSync, sync, render };
   celebrate(gameState());
