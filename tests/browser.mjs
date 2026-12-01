@@ -1,7 +1,7 @@
 // Driver mínimo de Chrome DevTools Protocol sobre el WebSocket de Node (22 o más nuevo).
 // Levanta la página con build/serve.py y un Chrome o Edge sin ventana, con un perfil
 // temporal: no toca el navegador ni el progreso guardado de nadie.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,6 +41,9 @@ async function waitUntil(fn, ms, what) {
 }
 
 export async function start() {
+  if (await answers(BASE) || await answers(`http://127.0.0.1:${CDP_PORT}/json/version`)) {
+    throw new Error('Los puertos de prueba están ocupados. Usá HP_TEST_PORT y HP_CDP_PORT distintos.');
+  }
   // servidor de la página
   const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
   const server = spawn(python, ['-I', path.join(ROOT, 'build', 'serve.py'), '--port', String(APP_PORT), '--dir', path.join(ROOT, 'app')], { stdio: 'ignore' });
@@ -53,7 +56,8 @@ export async function start() {
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'hp-e2e-'));
   const browser = spawn(exe, [
     `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, '--headless=new',
-    '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio', 'about:blank',
+    '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio',
+    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank',
   ], { stdio: 'ignore' });
   children.push(browser);
   await waitUntil(() => answers(`http://127.0.0.1:${CDP_PORT}/json/version`), 15000, 'el navegador');
@@ -61,6 +65,7 @@ export async function start() {
 
 export async function stop() {
   try {
+    if (!profile) throw new Error('Sin navegador propio');
     const v = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json();
     const ws = new WebSocket(v.webSocketDebuggerUrl);
     await new Promise(res => { ws.onopen = res; ws.onerror = res; });
@@ -88,7 +93,9 @@ export async function openPage(opts = {}) {
     const m = JSON.parse(ev.data);
     if (m.id) {
       const p = pending.get(m.id);
+      if (!p) return;
       pending.delete(m.id);
+      clearTimeout(p.timer);
       if (m.error) p.reject(new Error(m.error.message + ' ' + (m.error.data || ''))); else p.resolve(m.result);
       return;
     }
@@ -103,14 +110,20 @@ export async function openPage(opts = {}) {
   };
   const send = (method, params = {}) => new Promise((resolve, reject) => {
     const id = ++seq;
-    pending.set(id, { resolve, reject });
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP sin respuesta: ' + method)); }, 20000);
+    pending.set(id, { resolve, reject, timer });
     ws.send(JSON.stringify({ id, method, params }));
   });
+  ws.onclose = () => {
+    for (const p of pending.values()) { clearTimeout(p.timer); p.reject(new Error('Se cerró la conexión con el navegador')); }
+    pending.clear();
+  };
   const once = method => new Promise(resolve => waiters.push({ method, resolve }));
 
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Log.enable');
+  await send('Page.bringToFront');
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile });
 
   const page = {
@@ -118,8 +131,9 @@ export async function openPage(opts = {}) {
     // wait: 'app' espera a que la página termine de arrancar; 'none', solo la carga.
     async goto(url, wait = 'app') {
       const loaded = once('Page.loadEventFired');
-      await send('Page.navigate', { url });
-      await Promise.race([loaded, sleep(15000).then(() => { throw new Error('la página no terminó de cargar: ' + url); })]);
+      const navigation = await send('Page.navigate', { url });
+      if (navigation.errorText) throw new Error(navigation.errorText + ': ' + url);
+      if (navigation.loaderId) await Promise.race([loaded, sleep(15000).then(() => { throw new Error('la página no terminó de cargar: ' + url); })]);
       if (wait === 'app') await page.waitFor(`!!window.HP && !document.querySelector('#boot-msg')`, 15000);
     },
     // El progreso se toca desde otro documento del mismo origen, porque la app guarda al salir.

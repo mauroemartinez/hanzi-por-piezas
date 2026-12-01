@@ -23,6 +23,7 @@ CSS y JavaScript sin dependencias.
 ## Pruebas
 
 ```
+node tests/data.mjs
 node tests/e2e.mjs
 ```
 
@@ -30,6 +31,11 @@ Necesita Node 22 o más nuevo, Python y Chrome o Edge (si no lo encuentra, indic
 la ruta con `BROWSER_PATH`). Abre la app en un navegador sin ventana y la usa como
 una persona. Un pull request tiene que dejar todas las pruebas en verde, y si
 agrega algo nuevo, conviene que sume su prueba.
+
+El control de datos no necesita navegador ni red. Las pruebas de interfaz
+incluyen celulares y notebooks, copias y sincronización entre pestañas. Podés
+correr una sección con `node tests/e2e.mjs copias`. GitHub Actions corre ambas
+pruebas y verifica que se pueda generar el Artifact en cada pull request.
 
 ## Traducciones
 

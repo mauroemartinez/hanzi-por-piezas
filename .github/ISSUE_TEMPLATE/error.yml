@@ -1,0 +1,22 @@
+name: Reportar un error
+description: Algo no funciona o una ficha necesita una corrección.
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: ¿Qué pasó y qué esperabas?
+      description: Si es una ficha, incluí el hanzi y el pinyin. No adjuntes tu copia de progreso.
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducirlo
+      placeholder: Entré a Lista, busqué…, abrí la ficha…
+    validations:
+      required: true
+  - type: input
+    id: dispositivo
+    attributes:
+      label: Dispositivo y navegador
+      placeholder: Android con Chrome, iPhone con Safari, Windows con Edge…

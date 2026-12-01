@@ -464,57 +464,103 @@ function speakButton(text) {
 // ============ progreso (local) ============
 const LS_CARDS = 'hp1.cards';
 const LS_META = 'hp1.meta';
-let cards = {};          // hanzi -> [estabilidad, dificultad, vence, último, repasos, fallos]
+let cards = {};          // hanzi -> [estabilidad, dificultad, vence, último repaso, repasos, fallos, última edición]
 let meta = defaultMeta();
 let saveTimer = 0;
 
 function defaultMeta() {
-  return { v: 2, lang: 'es', newPerDay: 15, autoAudio: true, simple: false, pieces: true, write: false, day: '', newToday: 0, days: [], favs: {}, resetAt: 0, updated: 0 };
+  return { v: 2, lang: 'es', newPerDay: 15, autoAudio: true, simple: false, pieces: true, write: false, day: '', newToday: 0, newUpdated: 0, days: [], favs: {}, resetAt: 0, updated: 0 };
 }
-function validRec(r) { return Array.isArray(r) && r.length >= 6 && r.every(x => typeof x === 'number' && isFinite(x)); }
+function validRec(r) {
+  return Array.isArray(r) && r.length >= 6 && r.length <= 7 && r.every(Number.isFinite)
+    && r[0] >= 0 && r[1] >= 0 && r[1] <= 10 && r[2] >= 0 && r[3] >= 0
+    && Number.isInteger(r[4]) && r[4] >= -1 && Number.isInteger(r[5]) && r[5] >= 0
+    && (r[4] <= 0 || (r[0] > 0 && r[1] >= 1)) && (r.length === 6 || r[6] >= 0);
+}
+const editedAt = r => r[6] ?? r[3];
+const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const validDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d)
+  && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
+function cleanMeta(input) {
+  const out = {};
+  if (!isObject(input)) return out;
+  if (input.lang === 'es' || input.lang === 'en') out.lang = input.lang;
+  if ([5, 10, 15, 20, 30, 50].includes(input.newPerDay)) out.newPerDay = input.newPerDay;
+  for (const k of ['autoAudio', 'simple', 'pieces', 'write']) if (typeof input[k] === 'boolean') out[k] = input[k];
+  for (const k of ['v', 'newToday', 'newUpdated', 'resetAt', 'updated']) if (Number.isSafeInteger(input[k]) && input[k] >= 0) out[k] = input[k];
+  if (validDay(input.day)) out.day = input.day;
+  if (Array.isArray(input.days)) out.days = [...new Set(input.days.filter(validDay))].sort().slice(-400);
+  if (isObject(input.favs)) {
+    out.favs = {};
+    for (const [hz, r] of Object.entries(input.favs)) {
+      if (BY_H.has(hz) && Array.isArray(r) && (r[0] === 0 || r[0] === 1) && Number.isSafeInteger(r[1]) && r[1] >= 0) out.favs[hz] = r.slice(0, 2);
+    }
+  }
+  return out;
+}
 function lsGet(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }
-function lsSet(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* almacenamiento no disponible */ } }
+function lsSet(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; } }
 function loadLocal() {
   const c = lsGet(LS_CARDS);
-  if (c && typeof c === 'object') for (const k in c) if (validRec(c[k])) cards[k] = c[k];
+  if (isObject(c)) for (const k in c) if (BY_H.has(k) && validRec(c[k])) cards[k] = c[k];
   const m = lsGet(LS_META);
-  if (m && typeof m === 'object') meta = Object.assign(defaultMeta(), m);
-  if (!Array.isArray(meta.days)) meta.days = [];
-  if (!meta.favs || typeof meta.favs !== 'object') meta.favs = {};
+  if (isObject(m)) meta = Object.assign(defaultMeta(), cleanMeta(m));
   // v2: la pronunciación suena sola por defecto
   if (!(meta.v >= 2)) { meta.autoAudio = true; meta.v = 2; }
 }
-function saveNow() { clearTimeout(saveTimer); saveTimer = 0; lsSet(LS_CARDS, cards); lsSet(LS_META, meta); }
+function saveNow() {
+  clearTimeout(saveTimer); saveTimer = 0;
+  const savedCards = lsSet(LS_CARDS, cards);
+  const savedMeta = lsSet(LS_META, meta);
+  let warning = $('#storage-warning');
+  if (savedCards && savedMeta) { if (warning) warning.remove(); return true; }
+  if (!warning) {
+    warning = h('div', { id: 'storage-warning', class: 'storage-warning', role: 'alert' },
+      'No se pudo guardar en este navegador. Antes de cerrar, ', h('a', { href: '#ajustes', text: 'descargá una copia de tu progreso' }), '.');
+    document.body.append(warning);
+  }
+  return false;
+}
 function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
 // Al salir se escribe solo lo que quedó pendiente: una pestaña vieja que no cambió nada
 // no tiene que pisar lo que guardó otra.
 function savePending() { if (saveTimer) saveNow(); }
-function setCard(hz, rec) { cards[hz] = rec; saveSoon(); markDirty(hz); }
+function setCard(hz, rec) {
+  // Deshacer cambia la versión de la ficha, pero conserva la fecha que usa FSRS.
+  const stamp = Math.max(Date.now(), cards[hz] ? editedAt(cards[hz]) + 1 : 0, editedAt(rec));
+  cards[hz] = [...rec.slice(0, 6), stamp]; saveSoon(); markDirty(hz);
+}
 const SETTINGS = ['lang', 'newPerDay', 'autoAudio', 'simple', 'pieces', 'write'];
 
 // Dos copias del progreso (la de la cuenta, o la que guardó otra pestaña) se combinan siempre
-// igual: gana la ficha repasada más tarde y no sobrevive nada anterior al último reinicio.
+// igual: gana la ficha editada más tarde y no sobrevive nada anterior al último reinicio.
 // Devuelven [cambió algo acá, qué hay acá más nuevo que allá].
 function mergeCards(theirs, resetAt) {
   let changed = false;
   const ahead = [];
   for (const k in theirs) {
     const r = theirs[k];
-    if (!validRec(r) || r[3] < resetAt) continue;
+    if (!BY_H.has(k) || !validRec(r) || editedAt(r) < resetAt) continue;
     const l = cards[k];
-    if (!l || r[3] > l[3]) { cards[k] = r; changed = true; }
+    if (!l || editedAt(r) > editedAt(l)) { cards[k] = r; changed = true; }
   }
   for (const k in cards) {
     const l = cards[k];
-    if (l[3] < resetAt) { delete cards[k]; changed = true; continue; }
+    if (editedAt(l) < resetAt) { delete cards[k]; changed = true; continue; }
     const r = theirs[k];
-    if (!validRec(r) || l[3] > r[3]) ahead.push(k);
+    if (!validRec(r) || editedAt(l) > editedAt(r)) ahead.push(k);
   }
   return [changed, ahead];
 }
 function mergeMeta(their) {
+  their = cleanMeta(their);
   let changed = false;
   let ahead = false;
+  const theirReset = their.resetAt || 0;
+  if (theirReset > meta.resetAt) {
+    meta.days = []; meta.newToday = 0; meta.newUpdated = 0; meta.day = ''; meta.resetAt = theirReset; changed = true;
+  }
+  const sameReset = theirReset === meta.resetAt;
   if ((their.updated || 0) > (meta.updated || 0)) {
     for (const k of SETTINGS) if (k in their) meta[k] = their[k];
     meta.updated = their.updated;
@@ -522,10 +568,10 @@ function mergeMeta(their) {
   } else if ((meta.updated || 0) > (their.updated || 0)) {
     ahead = true;
   }
-  const theirs = Array.isArray(their.days) ? their.days.filter(d => typeof d === 'string') : [];
+  const theirs = sameReset && Array.isArray(their.days) ? their.days : [];
   const union = [...new Set([...meta.days, ...theirs])].sort().slice(-400);
   if (union.length !== theirs.length) ahead = true;
-  if (union.length !== meta.days.length) { meta.days = union; changed = true; }
+  if (union.join() !== meta.days.join()) { meta.days = union; changed = true; }
   if (!meta.favs || typeof meta.favs !== 'object') meta.favs = {};
   const theirFavs = their.favs && typeof their.favs === 'object' ? their.favs : {};
   for (const k in theirFavs) {
@@ -535,13 +581,17 @@ function mergeMeta(their) {
     if (!l || r[1] > l[1]) { meta.favs[k] = [r[0] ? 1 : 0, +r[1]]; changed = true; }
   }
   for (const k in meta.favs) { const r = theirFavs[k]; if (!Array.isArray(r) || meta.favs[k][1] > r[1]) ahead = true; }
-  const theirNew = +their.newToday || 0;
+  const theirNew = their.newToday || 0;
+  if (!sameReset) return [changed, true];
   if (their.day === meta.day) {
-    if (theirNew > meta.newToday) { meta.newToday = theirNew; changed = true; }
-    else if (theirNew < meta.newToday) ahead = true;
+    const revision = their.newUpdated || 0;
+    if (revision > meta.newUpdated || (revision === meta.newUpdated && theirNew > meta.newToday)) {
+      meta.newToday = theirNew; meta.newUpdated = revision; changed = true;
+    } else if (revision < meta.newUpdated || theirNew < meta.newToday) ahead = true;
   } else if (typeof their.day === 'string' && their.day > meta.day) {
     meta.day = their.day;
     meta.newToday = theirNew;
+    meta.newUpdated = their.newUpdated || 0;
     changed = true;
   } else {
     ahead = true;
@@ -558,7 +608,7 @@ function adoptStored() {
   let ahead = false;
   if (m && typeof m === 'object') {
     [changed, ahead] = mergeMeta(m);
-    const theirReset = +m.resetAt || 0;
+    const theirReset = cleanMeta(m).resetAt || 0;
     if (theirReset > (meta.resetAt || 0)) { meta.resetAt = theirReset; changed = true; }
     else if (theirReset < (meta.resetAt || 0)) ahead = true;
   }
@@ -568,7 +618,7 @@ function adoptStored() {
 }
 // Los ajustes llevan fecha (gana el más nuevo); los contadores del día se combinan aparte.
 function touchMeta() { meta.updated = Date.now(); saveSoon(); sync.metaDirty = true; flushSoon(); }
-function touchCounters() { saveSoon(); sync.metaDirty = true; flushSoon(); }
+function touchCounters() { meta.newUpdated = Math.max(Date.now(), meta.newUpdated + 1); saveSoon(); sync.metaDirty = true; flushSoon(); }
 const unseen = it => { const c = cards[it.h]; return !c || c[4] < 0; };
 
 // El «día de estudio» cambia a las 4 de la mañana.
@@ -683,7 +733,7 @@ function shortInterval(ts, now) {
 
 // ============ sincronización con la cuenta (solo en la página publicada) ============
 // Cada persona guarda su progreso en data/users/<id>/: 64 documentos «cXX» con las
-// fichas y uno «meta» con los ajustes. Gana siempre la ficha repasada más tarde.
+// fichas y uno «meta» con los ajustes. Gana siempre la ficha editada más tarde.
 const sync = { col: null, known: new Set(), dirty: new Map(), metaDirty: false, state: 'local', busy: false, timer: 0, hiddenAt: 0, retries: 0 };
 const SYNC_TEXT = {
   local: 'El progreso se guarda en este navegador.',
@@ -777,7 +827,7 @@ async function pull() {
       if (doc.id === 'meta') remoteMeta = body;
       else if (/^c[0-9a-f]{2}$/.test(doc.id)) { sync.known.add(doc.id); Object.assign(remote, body.i || {}); }
     }
-    const resetAt = Math.max(meta.resetAt || 0, (remoteMeta && remoteMeta.resetAt) || 0);
+    const resetAt = Math.max(meta.resetAt || 0, cleanMeta(remoteMeta).resetAt || 0);
     let [changed, ahead] = mergeCards(remote, resetAt);
     for (const k of ahead) {
       const c = chunkOf(k);
@@ -951,6 +1001,7 @@ function infoBlock(it, opts) {
       h('h3', { text: single ? 'Piezas' : 'Caracteres' }),
       h('div', { class: 'chips' }, parts.map((ch, i) => pieceChip(ch, i)))));
   }
+  if (compact) return { info, strokeBadge };
   if (single && it.x.e) {
     const [type, , sem, pho] = it.x.e;
     const hint = hintOf(it);
@@ -968,7 +1019,6 @@ function infoBlock(it, opts) {
   } else if (single && !parts.length && it.kind !== 0) {
     info.append(h('p', { class: 'origin', text: 'Se aprende entero: no se divide en piezas.' }));
   }
-  if (compact) return { info, strokeBadge };
   const users = USED[it.i];
   if (users.length) {
     const show = users.slice(0, full ? 24 : 8).map(i => ITEMS[i]);
@@ -1021,7 +1071,7 @@ function itemPanel(it, opts = {}) {
   (opts.inDialog ? dialogStages : liveStages).push(stage);
   stage.el.insertBefore(stageBar(stage, it), stage.note);
   if ([...it.h].length > 1) stage.note.textContent = 'Tocá un carácter para ver sus trazos.';
-  return h('section', { class: 'panel split' }, stage.el, info);
+  return h('section', { class: 'panel split' + (opts.compact ? ' compact' : '') }, stage.el, info);
 }
 
 // ============ juego ============
@@ -1324,7 +1374,8 @@ function viewLearn() {
   const it = s.batch[s.idx];
   if (meta.autoAudio && it.kind !== 0 && s.spoken !== s.idx) {
     s.spoken = s.idx;                              // una vez por ficha, aunque se redibuje
-    setTimeout(() => { if (session === s && s.idx === s.spoken) speak(it.h); }, 250);
+    const idx = s.idx;
+    setTimeout(() => { if (session === s && s.idx === idx) speak(it.h); }, 250);
   }
   const head = h('div', { class: 'session-head' },
     h('a', { class: 'btn btn-quiet', href: '#hoy' }, icon('back'), 'Salir'),
@@ -1370,7 +1421,7 @@ function gradeCurrent(G) {
   const now = Date.now();
   const rec = cards[it.h] || [0, 0, now, now, 0, 0];
   // lo necesario para deshacer esta nota si fue un dedazo
-  s.undo = { it, rec: rec.slice(), queue: s.queue.slice(), done: s.done, again: s.again, mistakes: s.mistakes, combo: s.combo };
+  s.undo = { it, rec: rec.slice(), queue: s.queue.slice(), done: s.done, again: s.again, mistakes: s.mistakes, combo: s.combo, best: s.best };
   s.queue.shift();
   setCard(it.h, schedule(rec, G, now));
   markStudied();
@@ -1392,6 +1443,7 @@ function undoGrade() {
   s.done = u.done;
   s.again = u.again;
   s.combo = u.combo;
+  s.best = u.best;
   s.mistakes = u.mistakes;
   s.revealed = true;
   session = s;
@@ -1514,7 +1566,7 @@ function viewLista() {
   search.value = listState.q;
 
   const rows = h('ol', { class: 'rows' });
-  const count = h('p', { class: 'muted small' });
+  const count = h('p', { class: 'muted small', role: 'status' });
   const empty = h('p', { class: 'empty', hidden: true, text: 'Nada coincide con esa búsqueda. Probá con el carácter, el pinyin (sin tonos o con número: hao3) o el significado.' });
   const sentinel = h('div', { 'aria-hidden': 'true' });
   let matches = [];
@@ -1527,6 +1579,7 @@ function viewLista() {
     rows.append(frag);
   }
   function refresh() {
+    listState.q = search.value;
     const query = searchQuery(listState.q);
     const q = query.q;
     const tiers = [[], [], [], [], []];
@@ -1566,14 +1619,19 @@ function viewLista() {
   const io = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting) && shown < matches.length) more(); }, { rootMargin: '700px' });
   io.observe(sentinel);
   const syncDots = () => {
+    if (listState.st !== 'all') { refresh(); return; }
     rows.querySelectorAll('.row').forEach(row => {
       const [cls, label] = stateOf(ITEMS[+row.dataset.i]);
       const dot = row.lastChild;
       dot.className = 'dot ' + cls;
       dot.title = label;
+      const it = ITEMS[+row.dataset.i];
+      const py = $('.row-py', row);
+      py.replaceChildren(it.py);
+      if (isFav(it.h)) py.append(h('span', { class: 'row-star', 'aria-label': 'favorito', text: ' ★' }));
     });
   };
-  listCtl = { io, refresh, syncDots };
+  listCtl = { io, refresh, syncDots, dispose: () => { clearTimeout(timer); io.disconnect(); } };
   refresh();
 
   const field = (label, control, cls) => h('label', { class: 'field' + (cls ? ' ' + cls : '') }, label, control);
@@ -1639,16 +1697,20 @@ function viewAjustes() {
   const importText = text => {
     let data = null;
     try { data = JSON.parse(text); } catch (e) { data = null; }
-    if (!data || typeof data.cards !== 'object' || !data.cards) { ioMsg.textContent = 'Eso no parece una copia de Hanzi por piezas.'; return; }
+    if (!isObject(data) || data.app !== 'hanzi-por-piezas' || data.v !== 1 || !isObject(data.cards)) { ioMsg.textContent = 'Eso no parece una copia compatible de Hanzi por piezas.'; return; }
     let n = 0;
     for (const k in data.cards) {
       const r = data.cards[k];
       if (!validRec(r) || !BY_H.has(k)) continue;
-      if (!cards[k] || r[3] > cards[k][3]) { setCard(k, r.slice(0, 6)); n++; }
+      if (!cards[k] || editedAt(r) > editedAt(cards[k])) { setCard(k, r); n++; }
     }
-    if (data.meta && typeof data.meta === 'object') { mergeMeta(data.meta); touchCounters(); }
-    saveNow();
-    ioMsg.textContent = n ? (n === 1 ? 'Se importó 1 ficha.' : 'Se importaron ' + fmt(n) + ' fichas.') : 'No había nada más nuevo que lo que ya tenés.';
+    // Una copia restaura fichas explícitamente; no ejecuta el reinicio del dispositivo de origen.
+    if (isObject(data.meta)) { mergeMeta({ ...data.meta, resetAt: meta.resetAt }); touchCounters(); }
+    const saved = saveNow();
+    lang.value = meta.lang; perDay.value = String(meta.newPerDay);
+    for (const [id, key] of [['set-pieces', 'pieces'], ['set-write', 'write'], ['set-simple', 'simple'], ['set-audio', 'autoAudio']]) $('#' + id).checked = meta[key];
+    ioMsg.textContent = (n ? (n === 1 ? 'Se importó 1 ficha.' : 'Se importaron ' + fmt(n) + ' fichas.') : 'No había fichas más nuevas; se combinaron los ajustes y favoritos.')
+      + (saved ? '' : ' No se pudo guardar: descargá una copia antes de cerrar.');
   };
   const importBtn = h('button', { class: 'btn btn-chip', type: 'button', text: 'Importar lo pegado', onclick: () => importText(io.value) });
   const backupJson = () => JSON.stringify({ app: 'hanzi-por-piezas', v: 1, saved: new Date().toISOString(), cards, meta });
@@ -1719,6 +1781,10 @@ function viewAjustes() {
         field('Copia de seguridad', io)),
       h('p', { class: 'small muted', role: 'status' }, ioMsg),
       resetBox),
+    h('section', { class: 'card' },
+      h('h2', { text: 'Ayudanos a mejorar' }),
+      h('p', { text: 'Si encontrás una traducción, un trazo o algo que no funciona, contanos. Desde cada ficha podés incluir sus datos en el reporte.' }),
+      reportLink()),
     h('section', { class: 'card' },
       h('h2', { text: 'Datos y licencias' }),
       h('ul', { class: 'credits' },
@@ -1823,6 +1889,12 @@ function viewReglas() {
 
 // ============ detalle ============
 const dlgStack = [];
+function reportLink(it) {
+  const subject = 'Hanzi por piezas · ' + (it ? it.h + ' · ' + it.py : 'Reportar un error');
+  const body = (it ? 'Ficha: ' + it.h + '\nPinyin: ' + it.py + '\nSignificado: ' + shortGloss(it, 4) + '\n' : '')
+    + '\n¿Qué pasó?\n\n¿Qué debería pasar?\n\n';
+  return h('a', { class: 'btn btn-quiet report-link', href: 'mailto:mauro@globalaize.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body), text: 'Reportar un error' });
+}
 function detailContent(it) {
   const c = cards[it.h];
   const seen = c && c[4] >= 0;
@@ -1840,7 +1912,7 @@ function detailContent(it) {
     } });
     action.append(forget);
   }
-  return [itemPanel(it, { full: true, inDialog: true }), h('div', { class: 'state-line' }, h('span', { text: text }), action)];
+  return [itemPanel(it, { full: true, inDialog: true }), h('div', { class: 'state-line' }, h('span', { text: text }), action), reportLink(it)];
 }
 function showDetail(it) {
   dialogStages.forEach(s => s.stop());
@@ -1874,7 +1946,7 @@ dlg.addEventListener('close', () => {
 function render(keepScroll) {
   liveStages.forEach(s => s.stop());
   liveStages.length = 0;
-  if (listCtl) { listCtl.io.disconnect(); listCtl = null; }
+  if (listCtl) { listCtl.dispose(); listCtl = null; }
   const tab = current === 'lista' || current === 'ajustes' || current === 'reglas' ? current : 'hoy';
   document.querySelectorAll('[data-nav]').forEach(a => {
     if (a.dataset.nav === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
