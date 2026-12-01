@@ -28,11 +28,15 @@ Autor: [github.com/mauroemartinez](https://github.com/mauroemartinez)
   vez»), volver a la ficha anterior, tarjetas completas o simples, pronunciación
   automática, favoritos con estrella y repasos de favoritos y de difíciles.
 - **Reglas**: una sección explica todo en detalle, de los repasos a las rachas.
+- **Reportar errores** desde Ajustes o una ficha: abre tu aplicación de correo
+  con el hanzi y el pinyin preparados para revisar antes de enviar.
 - **Búsqueda** por carácter, por significado o por pinyin: sin tonos (`hao`), con
   el tono en número (`hao3`, `zai4jian4`) y con `v` en lugar de `ü` (`nv`).
 - El progreso se guarda en el navegador y se puede tener la página abierta en
   más de una pestaña. Para pasarlo a otro dispositivo, se descarga una copia y se
   carga allá.
+- **Guardado más seguro**: valida las copias, avisa si el navegador no puede
+  guardar y sincroniza las acciones de deshacer y reiniciar entre pestañas.
 
 Lo que viene está en el [ROADMAP](ROADMAP.md). Para colaborar, mirá
 [CONTRIBUTING](CONTRIBUTING.md).
@@ -105,6 +109,15 @@ python -I build/build_data.py --hsk sources/hsk/complete.min.json --dict sources
 
 ## Pruebas
 
+Para validar el currículo sin navegador ni conexión:
+
+```
+node tests/data.mjs
+```
+
+Comprueba el orden de las dependencias, las traducciones generadas, los totales
+por etapa y los archivos de trazos.
+
 `tests/e2e.mjs` abre la página en un Chrome o Edge sin ventana y la usa como una
 persona: busca, aprende, repasa, deshace una nota, escribe un carácter con el
 puntero, trabaja en dos pestañas a la vez y sincroniza contra una cuenta
@@ -117,6 +130,27 @@ node tests/e2e.mjs
 Levanta su propio servidor (puerto 8799) y usa un perfil de navegador temporal,
 así que no toca el progreso guardado de nadie. Si no encuentra el navegador, se
 le indica la ruta con la variable `BROWSER_PATH`.
+
+Incluye regresiones de copias malformadas, almacenamiento lleno, deshacer entre
+pestañas y estudio sin CDN. Revisa el aprendizaje, el repaso y el resumen a
+320×568, 360×740, 390×844, 1280×720 y 1366×768. Para ejecutar solo una sección:
+
+```
+node tests/e2e.mjs copias deshacerSincronizado
+```
+
+Si los puertos están ocupados, usá `HP_TEST_PORT` y `HP_CDP_PORT`. Las pruebas
+se niegan a reutilizar otro servidor o navegador. El workflow
+`.github/workflows/tests.yml` ejecuta los controles en cada pull request y push
+a `main`; la prueba de escritura necesita acceso al CDN de Hanzi Writer.
+
+### Compatibilidad del progreso
+
+Las copias anteriores de la app siguen siendo válidas. Las fichas nuevas llevan
+una séptima posición con la fecha de edición: así deshacer se sincroniza sin
+cambiar la fecha del último repaso que usa FSRS. `meta.newUpdated` versiona el
+contador diario, incluyendo los descuentos al volver a una ficha anterior.
+Al actualizar, recargá las demás pestañas para que todas usen la misma versión.
 
 ## Datos de terceros y licencias
 

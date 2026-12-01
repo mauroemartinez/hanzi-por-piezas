@@ -18,14 +18,14 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 
 ## Próximos pasos
 
-- [ ] Verificar «una sola pantalla» en compus con poco alto (1366×768, 1280×720).
-- [ ] Botón **Reportar un error** que escriba a mauro@globalaize.com, desde Ajustes
+- [x] Verificar «una sola pantalla» en compus con poco alto (1366×768, 1280×720).
+- [x] Botón **Reportar un error** que escriba a mauro@globalaize.com, desde Ajustes
       y desde el detalle de cada ficha, con el carácter y el pinyin en el asunto.
 - [ ] **Guardar partidas en la nube**: un proyecto de Supabase propio para la app,
       con sesión anónima (sin registrarse) y la opción de convertirla en cuenta.
       Una tabla de progreso con reglas de seguridad para que cada persona vea solo
       lo suyo. Ojo: el plan gratis pausa el proyecto tras una semana sin uso.
-- [ ] Plantillas de issue y de pull request, y una acción que corra
+- [x] Plantillas de issue y de pull request, y una acción que corra
       `node tests/e2e.mjs` en cada pull request.
 
 ## Ideas
@@ -61,4 +61,9 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 - Búsqueda por pinyin con tonos en número (`hao3`).
 - Copia del progreso como archivo y varias pestañas a la vez sin pisarse.
 - Estilo Globalaize, tablero de dos columnas en la compu y barra de pestañas en el celu.
-- Publicación en GitHub Pages con cada push, 78 pruebas de punta a punta.
+- Publicación en GitHub Pages con cada push y pruebas de punta a punta.
+- Deshacer sincronizado sin alterar la fecha de FSRS, con contador diario y
+  reinicio de rachas coherentes entre pestañas.
+- Validación de copias y ajustes, aviso de almacenamiento lleno y favoritos que
+  se actualizan al cerrar el detalle.
+- Control automático del currículo, las traducciones generadas y los trazos.

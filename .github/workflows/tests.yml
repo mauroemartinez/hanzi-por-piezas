@@ -1,0 +1,35 @@
+name: Pruebas
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validar JavaScript y currículo
+        run: |
+          node --check app/app.js
+          node tests/data.mjs
+      - name: Probar la app en Chrome
+        run: node tests/e2e.mjs
+      - name: Verificar el Artifact
+        run: python -I build/make_artifact.py --app app --out dist/hanzi-por-piezas.html

@@ -129,9 +129,12 @@ async function repaso() {
   ok(JSON.parse(await p.eval(`JSON.stringify(HP.cards()[${JSON.stringify(lastH)}])`))[4] === 2, 'la tecla Z deshace');
   const bar = await p.eval(`document.querySelector('.session-top [role=progressbar]').getAttribute('aria-valuenow') + '/' + document.querySelector('.session-top [role=progressbar]').getAttribute('aria-valuemax')`);
   ok(bar === '39/40', 'barra de avance: 39 de 40', bar);
+  await p.key('1');
+  await p.key(' ');
   await p.key('4');
   await sleep(80);
   ok(await p.eval(`document.querySelectorAll('.summary .tile').length`) === 4, 'resumen con 4 datos, incluida la racha');
+  ok(await p.eval(`document.querySelector('.xp-gain').textContent.includes('×39')`), 'deshacer un acierto también deshace el récord de la sesión');
 
   await p.eval(`location.hash = '#lista'`);
   await p.waitFor(`document.querySelector('.rows .row')`);
@@ -229,6 +232,12 @@ async function favoritos() {
     const said = await p.eval(`window.__said`);
     const shown = await p.eval(`HP.items.slice(10, 15).filter(it => it.kind !== 0).map(it => it.h)`);
     ok(said.length >= 1 && said.every(t => shown.includes(t)), 'cada ficha nueva se pronuncia sola (las piezas no)', { said, shown });
+    await p.storage(`localStorage.clear()`);
+    await p.eval(`window.__said = []; speechSynthesis.speak = u => window.__said.push(u.text); location.hash = '#aprender'`);
+    await p.waitFor(`document.querySelector('.session-head')`);
+    await p.eval(`document.querySelector('.session-foot .btn-primary').click(); document.querySelector('.session-foot .btn-primary').click(); window.__said = []`);
+    await sleep(500);
+    ok(await p.eval(`window.__said.length === 1 && window.__said[0] === HP.items[2].h`), 'avanzar rápido no pronuncia fichas que ya quedaron atrás');
   } else {
     console.log('  (sin voz china en este navegador: no se prueba el audio)');
   }
@@ -277,11 +286,11 @@ async function volver() {
 // ===================================================================== una pantalla
 async function pantalla() {
   console.log('\n# Estudio en una sola pantalla');
-  for (const [w, hgt] of [[390, 844], [360, 740]]) {
-    const p = await openPage({ width: w, height: hgt, dpr: 1 });
+  for (const [w, hgt] of [[390, 844], [360, 740], [320, 568], [1366, 768], [1280, 720]]) {
+    const p = await openPage({ width: w, height: hgt, dpr: 1, mobile: w < 720 });
     await p.storage(`localStorage.clear(); localStorage.setItem('hp1.meta', JSON.stringify({ v: 2, simple: true, autoAudio: false }))`);
     // con tarjetas simples, la página no scrollea y la ficha entra entera en su caja
-    const fits = () => p.eval(`(() => { const doc = document.scrollingElement; const panel = document.querySelector('main > .panel'); return { page: doc.scrollHeight <= innerHeight + 1, panel: !panel || panel.scrollHeight <= panel.clientHeight + 1 }; })()`);
+    const fits = () => p.eval(`(() => { const doc = document.scrollingElement; const panel = document.querySelector('main > .panel'); return { page: doc.scrollHeight <= innerHeight + 1 && doc.scrollWidth <= innerWidth + 1, panel: !panel || panel.scrollHeight <= panel.clientHeight + 1 }; })()`);
     const bad = [];
     await p.clickText('Aprender 5 nuevos');
     await p.waitFor(`document.querySelector('.session-head')`);
@@ -292,7 +301,7 @@ async function pantalla() {
       await p.key('Enter');
     }
     await p.waitFor(`document.querySelector('.session-top')`);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       await sleep(300);
       let f = await fits();
       if (!f.page || !f.panel) bad.push('frente ' + (i + 1) + ' ' + JSON.stringify(f));
@@ -304,7 +313,15 @@ async function pantalla() {
       await p.key('3');
     }
     ok(bad.length === 0, `${w}×${hgt}: tarjetas simples: aprender y repasar sin scroll`, bad);
-    ok(await p.eval(`getComputedStyle(document.querySelector('.top')).display === 'none' && getComputedStyle(document.querySelector('.nav')).display === 'none'`), `${w}×${hgt}: durante el estudio no se ven cabecera ni pestañas`);
+    ok(await p.eval(`document.querySelector('.top').getBoundingClientRect().height === 0 && document.querySelector('.nav').getBoundingClientRect().height === 0`), `${w}×${hgt}: durante el estudio no se ven cabecera ni pestañas`);
+    await p.waitFor(`document.querySelector('.summary')`);
+    await sleep(450);
+    ok((await fits()).page, `${w}×${hgt}: resumen sin scroll de página`);
+    await p.clickText('Aprender más');
+    await p.waitFor(`document.querySelector('.session-head')`);
+    await p.clickText('Simple', 'button');
+    await sleep(450);
+    ok((await fits()).page, `${w}×${hgt}: ficha completa, scroll contenido dentro de la tarjeta`);
     consoleErrors.push(...p.logs);
     await p.close();
   }
@@ -459,11 +476,122 @@ async function pestanas() {
   await a.close();
 }
 
+// ===================================================================== copias y entradas dañadas
+async function copias() {
+  console.log('\n# Copias, validación y reportes');
+  const p = await desktop();
+  await p.storage(`localStorage.clear()`);
+  await p.goto(BASE + '#ajustes');
+  await p.waitFor(`document.querySelector('.more-io')`);
+  await p.click('.more-io summary');
+  const importData = async data => {
+    await p.eval(`document.querySelector('#set-io').value = ${JSON.stringify(JSON.stringify(data))}`);
+    await p.clickText('Importar lo pegado');
+  };
+  const hz = await p.eval(`HP.items[0].h`);
+  const now = Date.now();
+  const rec = [5, 5, now + DAY, now - DAY, 2, 0];
+  for (const data of [{ cards: { [hz]: rec } }, { app: 'otra-app', v: 1, cards: {} }, { app: 'hanzi-por-piezas', v: 99, cards: {} }, { app: 'hanzi-por-piezas', v: 1, cards: [] }]) {
+    await importData(data);
+    ok(await p.eval(`Object.keys(HP.cards()).length === 0 && document.querySelector('[role=status]').textContent.includes('compatible')`), 'rechaza copias ajenas o incompatibles sin modificar el progreso');
+  }
+  await importData({ app: 'hanzi-por-piezas', v: 1, cards: { [hz]: rec }, meta: { lang: 'en', newPerDay: 30, updated: now, favs: { [hz]: [1, now] }, days: ['2026-11-30', null, '2026-02-30'], simple: true } });
+  ok(await p.eval(`HP.cards()[${JSON.stringify(hz)}][4] === 2 && HP.meta().lang === 'en' && HP.meta().days.length === 1`), 'importa copias anteriores y descarta fechas inválidas');
+  ok(await p.eval(`document.querySelector('#set-lang').value === 'en' && document.querySelector('#set-new').value === '30' && document.querySelector('#set-simple').checked`), 'los controles reflejan los ajustes importados inmediatamente');
+  await importData({ app: 'hanzi-por-piezas', v: 1, cards: { [hz]: [-1, 80, now, now, 2.5, -4], desconocido: rec }, meta: { lang: {}, newPerDay: -40, simple: 'false', updated: now + 1, days: [5, {}], favs: { [hz]: 'roto' } } });
+  ok(await p.eval(`Object.keys(HP.cards()).length === 1 && HP.cards()[${JSON.stringify(hz)}][4] === 2 && HP.meta().lang === 'en' && HP.meta().newPerDay === 30 && HP.meta().simple === true`), 'una copia malformada no rompe fichas ni preferencias existentes');
+  const report = await p.eval(`document.querySelector('.report-link').getAttribute('href')`);
+  ok(report.startsWith('mailto:mauro@globalaize.com?') && !report.includes('cards'), 'Ajustes ofrece reportar un error sin adjuntar progreso');
+  await p.eval(`location.hash = '#lista'`);
+  await p.waitFor(`document.querySelector('.rows .row')`);
+  await p.click('.rows .row');
+  const detailReport = await p.eval(`decodeURIComponent(document.querySelector('#detail .report-link').href)`);
+  ok(detailReport.includes(hz) && detailReport.includes('Pinyin:'), 'el reporte de una ficha incluye hanzi y pinyin');
+  await p.click('#detail .star');
+  await p.click('#detail-close');
+  ok(await p.eval(`!document.querySelector('.rows .row .row-star')`), 'quitar un favorito actualiza la estrella al cerrar el detalle');
+  await p.click('.rows .row');
+  await p.click('#detail .star');
+  await p.click('#detail-close');
+  await p.click('.fav-filter');
+  await p.click('.rows .row');
+  await p.click('#detail .star');
+  await p.click('#detail-close');
+  ok(await p.eval(`document.querySelectorAll('.rows .row').length === 0`), 'quitar el último favorito actualiza también la lista filtrada');
+  // Cuota agotada: se avisa sin perder la sesión en memoria y el aviso desaparece al recuperar el guardado.
+  await p.eval(`window.__setItem = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new DOMException('lleno', 'QuotaExceededError'); }; location.hash = '#ajustes'`);
+  await p.waitFor(`document.querySelector('#set-simple')`);
+  await p.click('#set-simple');
+  await p.waitFor(`document.querySelector('#storage-warning')`);
+  ok(await p.eval(`document.querySelector('#storage-warning').getAttribute('role') === 'alert' && Object.keys(HP.cards()).length === 1`), 'avisa cuando el navegador no puede guardar y conserva la sesión');
+  await p.eval(`Storage.prototype.setItem = window.__setItem`);
+  await p.click('#set-simple');
+  await p.waitFor(`!document.querySelector('#storage-warning')`);
+  ok(true, 'el aviso se retira cuando se puede guardar de nuevo');
+  consoleErrors.push(...p.logs);
+  await p.close();
+}
+
+async function deshacerSincronizado() {
+  console.log('\n# Deshacer y reiniciar con otra pestaña abierta');
+  const a = await desktop();
+  await a.storage(`localStorage.clear(); localStorage.setItem('hp1.meta', JSON.stringify({v:2, autoAudio:false}))`);
+  const hz = await a.eval(`HP.items[0].h`);
+  const now = Date.now();
+  const rec = [5, 5, now - DAY, now - 2 * DAY, 2, 0];
+  await a.storage(`localStorage.setItem('hp1.cards', ${JSON.stringify(JSON.stringify({ [hz]: rec }))})`);
+  const b = await desktop();
+  await b.goto(BASE);
+  await a.send('Page.bringToFront');
+  await a.eval(`location.hash = '#repasar'`);
+  await a.waitFor(`document.querySelector('.session-top')`);
+  await a.key(' ');
+  await a.key('3');
+  await a.waitFor(`document.querySelector('.summary')`);
+  await b.waitFor(`HP.cards()[${JSON.stringify(hz)}][4] === 3`);
+  await a.clickText('Deshacer la última nota');
+  await b.waitFor(`HP.cards()[${JSON.stringify(hz)}][4] === 2`);
+  const result = await b.eval(`HP.cards()[${JSON.stringify(hz)}]`);
+  ok(result[3] === rec[3] && result[6] > now, 'deshacer llega a la otra pestaña y conserva la fecha del repaso para FSRS');
+  await a.goto(BASE);
+  ok(await a.eval(`HP.cards()[${JSON.stringify(hz)}][4] === 2`), 'recargar después de deshacer no resucita la nota anulada');
+  await a.eval(`location.hash = '#ajustes'`);
+  await a.waitFor(`document.querySelector('.settings')`);
+  await a.clickText('Reiniciar progreso');
+  await a.clickText('Sí, borrar todo');
+  await b.waitFor(`Object.keys(HP.cards()).length === 0 && HP.meta().days.length === 0`);
+  ok(await a.eval(`HP.meta().days.length === 0 && HP.meta().newToday === 0`), 'reiniciar borra también la racha en ambas pestañas');
+  await a.eval(`location.hash = '#aprender'`);
+  await a.waitFor(`document.querySelector('.session-head')`);
+  await a.key('Enter');
+  await b.waitFor(`HP.meta().newToday === 1`);
+  await a.key('z');
+  await b.waitFor(`HP.meta().newToday === 0`);
+  ok(await a.eval(`HP.meta().newToday === 0`), 'volver al aprender descuenta el contador también en la otra pestaña');
+  consoleErrors.push(...a.logs, ...b.logs);
+  await b.close(); await a.close();
+}
+
+async function sinConexion() {
+  console.log('\n# Estudio sin servicios externos');
+  const p = await desktop();
+  await p.send('Network.enable');
+  await p.send('Network.setBlockedURLs', { urls: ['*cdn.jsdelivr.net*', '*fonts.googleapis.com*', '*fonts.gstatic.com*'] });
+  await p.storage(`localStorage.clear()`);
+  await p.clickText('Aprender 5 nuevos');
+  await p.waitFor(`document.querySelector('main .glyph-svg')`);
+  ok(await p.eval(`!window.HanziWriter && !!document.querySelector('.reading')`), 'sin CDN, los trazos locales y el aprendizaje siguen disponibles');
+  await p.close();
+}
+
 // =====================================================================
 let crashed = null;
 try {
+  const parts = [busqueda, repaso, racha, favoritos, volver, pantalla, escritura, pestanas, copias, deshacerSincronizado, sinConexion];
+  const names = process.argv.slice(2);
+  if (names.some(name => !parts.some(part => part.name === name))) throw new Error('Sección desconocida. Opciones: ' + parts.map(p => p.name).join(', '));
   await start();
-  for (const part of [busqueda, repaso, racha, favoritos, volver, pantalla, escritura, pestanas]) {
+  for (const part of parts.filter(part => !names.length || names.includes(part.name))) {
     try { await part(); } catch (e) { fails++; console.log('FALLA la parte se cortó: ' + e.message); }
   }
 } catch (e) {
