@@ -777,7 +777,7 @@ function stats() {
   const now = Date.now();
   const today = dayStart(now);
   // week[n]: fichas que vencen dentro de n+1 días de estudio (mañana, pasado…)
-  const st = { due: 0, nextDue: Infinity, learned: 0, byBand: new Array(D.bands.length + 1).fill(0), words: 0, chars: 0, pieces: 0, week: new Array(7).fill(0) };
+  const st = { due: 0, nextDue: Infinity, learned: 0, byBand: new Array(D.bands.length + 1).fill(0), words: 0, chars: 0, pieces: 0, week: new Array(7).fill(0), xp: 0, today: 0 };
   for (const it of ITEMS) {
     const c = cards[it.h];
     if (!c || c[4] < 0) continue;
@@ -786,6 +786,8 @@ function stats() {
     if (it.kind === 0) st.pieces++;
     if (it.kind === 1 || it.kind === 3) st.chars++;
     if (it.kind === 2 || it.kind === 3) st.words++;
+    st.xp += 10 + 5 * Math.min(c[4], 12);          // aprenderlo vale 10; cada repaso, 5 más
+    if (c[3] >= today) st.today++;
     if (it.kind === 0 && !meta.pieces) continue;
     if (c[2] <= now) { st.due++; continue; }
     if (c[2] < st.nextDue) st.nextDue = c[2];
@@ -958,6 +960,77 @@ function itemPanel(it, opts = {}) {
   return h('section', { class: 'panel split' }, stage.el, info);
 }
 
+// ============ juego ============
+// Nivel, meta del día y medallas se calculan siempre a partir de las fichas: no se
+// guardan aparte, así que no hay nada que pueda desfasarse entre pestañas o con la cuenta.
+const MEDALS = [
+  ['一', 'Primer paso', 'Aprendé tu primer ítem', g => g.st.learned >= 1],
+  ['十', 'Diez', '10 ítems aprendidos', g => g.st.learned >= 10],
+  ['百', 'Cien', '100 ítems aprendidos', g => g.st.learned >= 100],
+  ['千', 'Mil', '1.000 ítems aprendidos', g => g.st.learned >= 1000],
+  ['片', 'Rompecabezas', '50 piezas aprendidas', g => g.st.pieces >= 50],
+  ['字', 'Letrado', '100 caracteres aprendidos', g => g.st.chars >= 100],
+  ['日', 'Meta cumplida', 'Completá la meta de un día', g => g.st.today >= g.goal],
+  ['火', 'Encendido', '3 días seguidos', g => g.run >= 3],
+  ['周', 'Semana entera', '7 días seguidos', g => g.run >= 7],
+  ['月', 'Mes entero', '30 días seguidos', g => g.run >= 30],
+  ['初', 'HSK 1', 'Completá la etapa HSK 1', g => g.st.byBand[1] >= D.counts[1]],
+  ['中', 'HSK 2', 'Completá la etapa HSK 2', g => g.st.byBand[2] >= D.counts[2]],
+  ['高', 'HSK 3', 'Completá la etapa HSK 3', g => g.st.byBand[3] >= D.counts[3]],
+];
+const levelFloor = n => 60 * n * (n - 1) / 2;       // XP con que se llega al nivel n: 0, 60, 180, 360…
+function gameState(st = stats()) {
+  let level = 1;
+  while (levelFloor(level + 1) <= st.xp) level++;
+  const g = { st, run: streak(), goal: meta.newPerDay * 2, level, into: st.xp - levelFloor(level), span: levelFloor(level + 1) - levelFloor(level) };
+  g.medals = MEDALS.map(m => m[3](g));
+  return g;
+}
+// Lo último que la persona ya vio: sirve para festejar solo lo que cambió.
+let shown = null;
+function celebrate(g) {
+  const news = { level: 0, medals: [] };
+  if (shown) {
+    if (g.level > shown.level) news.level = g.level;
+    g.medals.forEach((on, i) => { if (on && !shown.medals[i]) news.medals.push(MEDALS[i]); });
+  }
+  shown = { level: g.level, medals: g.medals.slice() };
+  return news;
+}
+function medalEl(m, on) {
+  return h('li', { class: 'medal' + (on ? ' on' : ''), title: m[2] },
+    h('span', { class: 'medal-h', lang: 'zh-Hans', 'aria-hidden': 'true', text: m[0] }),
+    h('span', { class: 'medal-t', text: m[1] }),
+    h('span', { class: 'sr-only', text: on ? ' (ganada)' : ' (falta: ' + m[2] + ')' }));
+}
+function playerCard(g) {
+  const pct = Math.min(100, 100 * g.st.today / g.goal);
+  const R = 26;
+  const C = 2 * Math.PI * R;
+  const ring = svgEl('svg', { viewBox: '0 0 64 64', class: 'ring', 'aria-hidden': 'true' });
+  ring.append(svgEl('circle', { cx: 32, cy: 32, r: R, class: 'ring-bg' }),
+    svgEl('circle', { cx: 32, cy: 32, r: R, class: 'ring-fg', 'stroke-dasharray': C.toFixed(1), 'stroke-dashoffset': (C * (1 - pct / 100)).toFixed(1), transform: 'rotate(-90 32 32)' }));
+  return h('section', { class: 'player' },
+    h('div', { class: 'player-goal' }, ring,
+      h('p', {}, h('b', { text: fmt(Math.min(g.st.today, g.goal)) + ' / ' + g.goal }), h('span', { text: pct >= 100 ? '¡Meta de hoy cumplida!' : 'fichas de la meta de hoy' }))),
+    h('div', { class: 'player-level' },
+      h('p', { class: 'player-line' }, h('b', { text: 'Nivel ' + g.level }),
+        h('span', { class: 'muted small', text: fmt(g.into) + ' / ' + fmt(g.span) + ' XP' }),
+        g.run ? h('span', { class: 'flame', title: 'Días seguidos' }, h('span', { lang: 'zh-Hans', 'aria-hidden': 'true', text: '火' }), fmt(g.run) + plural(g.run, ' día', ' días')) : null),
+      h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Avance hacia el nivel ' + (g.level + 1), 'aria-valuemin': '0', 'aria-valuemax': String(g.span), 'aria-valuenow': String(g.into) },
+        h('span', { class: 'bar-fill', style: 'width:' + (100 * g.into / g.span).toFixed(1) + '%' }))));
+}
+function confetti() {
+  const box = h('div', { class: 'confetti', 'aria-hidden': 'true' });
+  for (let i = 0; i < 18; i++) {
+    const left = (4 + Math.random() * 92).toFixed(1);
+    const delay = (Math.random() * 0.5).toFixed(2);
+    const time = (1.6 + Math.random()).toFixed(2);
+    box.append(h('i', { style: 'left:' + left + '%;background:var(--p' + (i % 6) + ');animation-delay:' + delay + 's;animation-duration:' + time + 's' }));
+  }
+  return box;
+}
+
 // ============ vista: Hoy ============
 // Cuánto repaso viene en los próximos siete días. Son siete números: se leen mejor
 // como una tabla chica que como un gráfico.
@@ -993,7 +1066,13 @@ function viewHoy() {
       : h('p', { class: 'muted small', text: 'Ya viste toda la lista.' }),
     upcoming.length ? h('p', { class: 'next-up' }, 'Siguen:', upcoming.map(miniButton)) : null);
 
-  const run = streak();
+  const g = gameState(st);
+  celebrate(g);
+  const run = g.run;
+  const won = g.medals.filter(Boolean).length;
+  const medals = h('section', { class: 'path' },
+    h('h2', {}, 'Medallas ', h('span', { class: 'muted small', text: won + ' de ' + MEDALS.length })),
+    h('ul', { class: 'medals' }, MEDALS.map((m, i) => medalEl(m, g.medals[i]))));
   const path = h('section', { class: 'path' },
     h('h2', { text: 'Tu camino' }),
     h('div', { class: 'tiles' },
@@ -1012,7 +1091,7 @@ function viewHoy() {
     h('p', { class: 'foot-note', text: 'Cada etapa incluye las palabras de ese nivel y las piezas y caracteres que hacen falta para escribirlas.' }));
 
   const note = h('p', { class: 'foot-note', 'data-sync': '1', text: SYNC_TEXT[sync.state] });
-  return [st.learned ? null : HERO, h('div', { class: 'actions' }, review, learn), path, note];
+  return [st.learned ? playerCard(g) : HERO, h('div', { class: 'actions' }, review, learn), path, st.learned ? medals : null, note];
 }
 
 // ============ vista: Aprender ============
@@ -1065,7 +1144,7 @@ function viewLearn() {
 
 // ============ vista: Repasar ============
 function newReview(items, fresh) {
-  return { type: 'review', queue: items.slice(0, 100), more: Math.max(0, items.length - 100), fresh, done: 0, again: 0, revealed: false, mistakes: null, undo: null };
+  return { type: 'review', queue: items.slice(0, 100), more: Math.max(0, items.length - 100), fresh, done: 0, again: 0, revealed: false, mistakes: null, undo: null, combo: 0, best: 0, xp0: stats().xp };
 }
 function startReview() {
   const due = dueItems();
@@ -1089,15 +1168,15 @@ function gradeCurrent(G) {
   const now = Date.now();
   const rec = cards[it.h] || [0, 0, now, now, 0, 0];
   // lo necesario para deshacer esta nota si fue un dedazo
-  s.undo = { it, rec: rec.slice(), queue: s.queue.slice(), done: s.done, again: s.again, mistakes: s.mistakes };
+  s.undo = { it, rec: rec.slice(), queue: s.queue.slice(), done: s.done, again: s.again, mistakes: s.mistakes, combo: s.combo };
   s.queue.shift();
   setCard(it.h, schedule(rec, G, now));
   markStudied();
-  if (G === 1) { s.again++; s.queue.splice(Math.min(3, s.queue.length), 0, it); }
-  else s.done++;
+  if (G === 1) { s.again++; s.combo = 0; s.queue.splice(Math.min(3, s.queue.length), 0, it); }
+  else { s.done++; s.combo++; s.best = Math.max(s.best, s.combo); }
   s.revealed = false;
   s.mistakes = null;
-  if (!s.queue.length) session = { type: 'summary', done: s.done, again: s.again, fresh: s.fresh, prev: s };
+  if (!s.queue.length) session = { type: 'summary', done: s.done, again: s.again, fresh: s.fresh, prev: s, best: s.best, xp: stats().xp - s.xp0 };
   render();
 }
 // Vuelve a la ficha recién calificada, con la respuesta a la vista, para elegir otra nota.
@@ -1110,6 +1189,7 @@ function undoGrade() {
   s.queue = u.queue;
   s.done = u.done;
   s.again = u.again;
+  s.combo = u.combo;
   s.mistakes = u.mistakes;
   s.revealed = true;
   session = s;
@@ -1125,6 +1205,7 @@ function viewReview() {
     h('div', { class: 'session-head' },
       h('a', { class: 'btn btn-quiet', href: '#hoy' }, icon('back'), 'Salir'),
       h('span', { class: 'step', text: (s.fresh ? 'Repaso de lo nuevo · ' : '') + 'quedan ' + s.queue.length }),
+      s.combo >= 3 ? h('span', { class: 'combo', title: 'Aciertos seguidos', text: '×' + s.combo }) : null,
       s.undo ? h('button', { class: 'btn btn-quiet undo', type: 'button', title: 'Deshacer la última nota (tecla Z)', 'aria-label': 'Deshacer la última nota', onclick: undoGrade },
         icon('undo'), h('span', { class: 'undo-label', text: 'Deshacer' })) : null),
     h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Avance del repaso', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(s.done) },
@@ -1172,9 +1253,16 @@ function viewSummary() {
   const st = stats();
   const left = Math.max(0, meta.newPerDay - meta.newToday);
   const canLearn = nextNew(1).length > 0;
-  const run = streak();
+  const g = gameState(st);
+  const run = g.run;
+  const news = celebrate(g);
+  const perfect = !s.again && s.done >= 5;
   return [h('section', { class: 'panel summary' },
-    h('h1', { text: s.fresh ? 'Ya son tuyos' : 'Sesión terminada' }),
+    news.level || news.medals.length || perfect ? confetti() : null,
+    h('h1', { text: news.level ? '¡Nivel ' + news.level + '!' : s.fresh ? 'Ya son tuyos' : perfect ? '¡Sesión perfecta!' : 'Sesión terminada' }),
+    h('p', { class: 'xp-gain' }, h('b', { text: '+' + fmt(Math.max(0, s.xp || 0)) + ' XP' }),
+      s.best >= 3 ? h('span', { text: ' · mejor racha ×' + s.best }) : null),
+    news.medals.length ? h('ul', { class: 'medals new' }, news.medals.map(m => medalEl(m, true))) : null,
     h('div', { class: 'tiles' },
       h('div', { class: 'tile' }, h('b', { text: fmt(s.done) }), h('span', { text: plural(s.done, 'ficha repasada', 'fichas repasadas') })),
       h('div', { class: 'tile' }, h('b', { text: fmt(s.again) }), h('span', { text: plural(s.again, 'repetición', 'repeticiones') })),
@@ -1542,6 +1630,7 @@ async function boot() {
   initAudio();
   upgradeHero();
   window.HP = { items: ITEMS, cards: () => cards, meta: () => meta, schedule, attachSync, sync, render };
+  celebrate(gameState());
   window.addEventListener('hashchange', route);
   route();
   initRemote();

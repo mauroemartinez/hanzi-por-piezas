@@ -18,9 +18,12 @@ Autor: [github.com/mauroemartinez](https://github.com/mauroemartinez)
   de que se olvide. Se puede repasar reconociendo o escribiendo de memoria. El
   repaso de cada día sale mezclado (un ítem nunca queda pegado a sus piezas), la
   última nota se puede deshacer y «Hoy» muestra cuánto repaso viene en la semana.
-- **Significados en inglés o en español**. El español cubre las etapas HSK 1, 2 y
-  3 completas y todas las piezas (1.646 ítems), además de la pista de etimología
-  de sus caracteres (754); el resto se muestra en inglés.
+- **Significados en inglés o en español**. El español cubre las etapas HSK 1 a 4
+  completas y todas las piezas (2.843 ítems), además de la pista de etimología
+  de sus caracteres (1.152); el resto se muestra en inglés.
+- **Juego**: cada ficha aprendida y cada repaso suman XP y niveles, hay una meta
+  diaria, racha de aciertos en el repaso y trece medallas. Todo se calcula a
+  partir de las fichas, sin guardar nada aparte.
 - **Búsqueda** por carácter, por significado o por pinyin: sin tonos (`hao`), con
   el tono en número (`hao3`, `zai4jian4`) y con `v` en lugar de `ü` (`nv`).
 - El progreso se guarda en el navegador y se puede tener la página abierta en
@@ -29,7 +32,10 @@ Autor: [github.com/mauroemartinez](https://github.com/mauroemartinez)
 
 ## Cómo usarla
 
-La carpeta `app/` es la página completa. Alcanza con abrir `app/index.html`, o
+Está publicada en <https://mauroemartinez.github.io/hanzi-por-piezas/>. Cada push
+a `main` la vuelve a publicar (`.github/workflows/pages.yml`).
+
+Para correrla en la computadora: la carpeta `app/` es la página completa. Alcanza con abrir `app/index.html`, o
 servirla:
 
 ```
@@ -119,6 +125,4 @@ licencias:
 | Animación y práctica de trazos | [Hanzi Writer](https://hanziwriter.org/) | MIT |
 | Repaso espaciado | [FSRS-4.5](https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm) | — |
 
-Antes de hacer público el repositorio conviene elegir una licencia para el
-código propio y sumar los textos de las licencias de terceros (en particular la
-Arphic Public License, que pide acompañar las copias de los trazos).
+Los textos completos de esas licencias están en [`LICENSES/`](LICENSES/).

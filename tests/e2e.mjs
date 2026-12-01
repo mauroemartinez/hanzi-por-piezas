@@ -87,6 +87,9 @@ async function repaso() {
   const tomorrow = new Date(Date.now() - 4 * 3600000 + DAY).getDay();
   ok(week && week.head[0] === WD[tomorrow], 'franja: empieza mañana', week && week.head);
   ok(await p.eval(`document.querySelector('.big-num').textContent`) === '40pendientes', 'Hoy: 40 pendientes');
+  // juego: 52 fichas (40 con 2 repasos, 12 con 3) = 40×20 + 12×25 = 1.100 XP → nivel 6
+  ok(await p.eval(`document.querySelector('.player-line b').textContent`) === 'Nivel 6', 'juego: el nivel sale de las fichas', await p.eval(`document.querySelector('.player-line').textContent`));
+  ok(await p.eval(`document.querySelectorAll('.medals .medal.on').length`) === 2, 'juego: medallas ganadas (primer paso y diez)', await p.eval(`[...document.querySelectorAll('.medal.on .medal-t')].map(e => e.textContent)`));
 
   await p.eval(`location.hash = '#repasar'`);
   await p.waitFor(`document.querySelector('.session-top')`);
@@ -109,6 +112,9 @@ async function repaso() {
   for (let i = 1; i < seen.length; i++) { const a = seen[i - 1] - 1, b = seen[i] - 1; if (deps[a].includes(b) || deps[b].includes(a)) glued++; }
   ok(glued <= 1, 'repaso: un ítem no queda pegado a sus piezas', glued);
   ok(await p.eval(`!!document.querySelector('.summary')`), 'termina en el resumen');
+  ok(await p.eval(`document.querySelector('.summary h1').textContent`) === '¡Nivel 7!', 'juego: el resumen festeja el nivel nuevo', await p.eval(`document.querySelector('.summary h1').textContent`));
+  ok(await p.eval(`document.querySelector('.xp-gain').textContent`) === '+200 XP · mejor racha ×40', 'juego: XP ganada y mejor racha', await p.eval(`document.querySelector('.xp-gain').textContent`));
+  ok(await p.eval(`[...document.querySelectorAll('.medals.new .medal-t')].map(e => e.textContent).join()`) === 'Meta cumplida', 'juego: medalla nueva por la meta del día', await p.eval(`[...document.querySelectorAll('.medals.new .medal-t')].map(e => e.textContent)`));
 
   const lastH = await p.eval(`HP.items[${seen[seen.length - 1] - 1}].h`);
   await p.clickText('Deshacer la última nota');

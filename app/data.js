@@ -1,5 +1,5 @@
 // Generado por build/build_data.py. No editar a mano.
-window.HP_DATA={"v":1,"built":"2026-11-30","bands":["HSK 1","HSK 2","HSK 3","HSK 4","HSK 5","HSK 6","HSK 7-9","Extra"],"shard":32,"counts":{"1":591,"2":278,"3":682,"4":1236,"5":1734,"6":1858,"7":5400,"8":1362},"items":[
+window.HP_DATA={"v":1,"built":"2026-12-01","bands":["HSK 1","HSK 2","HSK 3","HSK 4","HSK 5","HSK 6","HSK 7-9","Extra"],"shard":32,"counts":{"1":591,"2":278,"3":682,"4":1236,"5":1734,"6":1858,"7":5400,"8":1362},"items":[
 ["日",3,1,1,"rì",["sun","day","date, day of the month"],[],{"p":["t","g","b","qt"],"q":395,"e":["p","The sun","",""]}],
 ["白",3,5,1,"bái",["white","snowy","pure","bright","empty","blank","plain","clear"],[0],{"p":["a","nr","d","b","v","g"],"q":930,"d":"⿻？日","e":["i","A burning candle; the rays of the sun","",""]}],
 ["勺",3,0,1,"sháo",["spoon","ladle"],[],{"c":["把"],"p":["q","g"],"q":10742,"o":[6,0],"e":["i","A spoon 勹 with something in it 丶","",""]}],
