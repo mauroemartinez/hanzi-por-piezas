@@ -1199,6 +1199,94 @@ function medalEl(m, on, i = 0) {
     h('span', { class: 'medal-t', text: m[1] }),
     h('span', { class: 'sr-only', text: on ? ' (ganada)' : ' (falta: ' + m[2] + ')' }));
 }
+// ============ mascota: 小饺 Xiǎo Jiǎo, un dumpling que crece con tu nivel ============
+// La forma sale del nivel y el humor, de lo que estudiaste hoy: no se guarda nada.
+const MASCOT_STAGES = [
+  [1, '面团', 'Masa', 'Una bolita de masa con ganas de aprender.'],
+  [3, '小饺子', 'Chiquito', 'Ya tiene sus primeros pliegues.'],
+  [6, '饺子', 'Dumpling', 'Cinco pliegues: un dumpling hecho y derecho.'],
+  [10, '蒸饺', 'Al vapor', 'Recién salido de la vaporera.'],
+  [15, '锅贴', 'Dorado', 'Dorado a la plancha: crocante abajo, tierno arriba.'],
+];
+const MASCOT_SAYS = {
+  sleepy: [['我们学习吧！', 'Wǒmen xuéxí ba!', '¡Estudiemos!'], ['好困……', 'Hǎo kùn…', 'Qué sueño…'], ['今天还没学习。', 'Jīntiān hái méi xuéxí.', 'Hoy todavía no estudiamos.']],
+  happy: [['加油！', 'Jiāyóu!', '¡Dale, vos podés!'], ['很好！', 'Hěn hǎo!', '¡Muy bien!'], ['再来一个！', 'Zài lái yí ge!', '¡Otro más!']],
+  proud: [['太棒了！', 'Tài bàng le!', '¡Genial!'], ['你真厉害！', 'Nǐ zhēn lìhai!', '¡Sos un crack!'], ['今天的目标完成了！', 'Jīntiān de mùbiāo wánchéng le!', '¡Meta de hoy cumplida!']],
+};
+const mascotStage = level => MASCOT_STAGES.reduce((n, s, i) => (level >= s[0] ? i : n), 0);
+function mascotMood(g) {
+  if (g.st.today >= g.goal) return 'proud';
+  return g.st.today > 0 || meta.days.includes(dayKey()) ? 'happy' : 'sleepy';
+}
+function mascotSvg(stage, mood) {
+  const body = stage === 0
+    ? '<path class="m-body" d="M24 76C24 50 40 36 60 36S96 50 96 76C96 92 80 98 60 98S24 92 24 76Z"/>'
+    : '<path class="m-body" d="M12 78C12 52 34 30 60 30S108 52 108 78C108 92 88 98 60 98S12 92 12 78Z"/>';
+  const crest = stage === 0 ? ''
+    : stage === 1
+      ? '<path class="m-body" d="M26 54Q30 36 46 38Q54 24 68 36Q84 34 94 54Q60 44 26 54Z"/>'
+      : '<path class="m-body" d="M20 58Q22 42 34 42Q38 30 48 33Q54 22 62 31Q70 24 76 34Q86 32 88 44Q98 44 100 58Q60 46 20 58Z"/>';
+  const crisp = stage === 4 ? '<path class="m-crisp" d="M15 86C26 95 94 95 105 86C102 94 86 98 60 98S18 94 15 86Z"/>' : '';
+  const steam = stage >= 3 ? '<g class="m-steam"><path d="M42 24q-4-5 0-10t0-10"/><path d="M60 20q-4-5 0-10t0-10"/><path d="M78 24q-4-5 0-10t0-10"/></g>' : '';
+  const blush = stage >= 1 ? '<ellipse class="m-blush" cx="38" cy="80" rx="6.5" ry="3.6"/><ellipse class="m-blush" cx="82" cy="80" rx="6.5" ry="3.6"/>' : '';
+  const eyes = mood === 'sleepy'
+    ? '<g class="m-line-face"><path d="M42 71q5 4 10 0"/><path d="M68 71q5 4 10 0"/></g>'
+    : mood === 'proud'
+      ? '<g class="m-line-face"><path d="M42 73q5-7 10 0"/><path d="M68 73q5-7 10 0"/></g>'
+      : '<g class="m-eyes"><ellipse class="m-eye" cx="47" cy="70" rx="3.8" ry="4.8"/><ellipse class="m-eye" cx="73" cy="70" rx="3.8" ry="4.8"/><circle class="m-glint" cx="48.4" cy="68.2" r="1.3"/><circle class="m-glint" cx="74.4" cy="68.2" r="1.3"/></g>';
+  const mouth = mood === 'sleepy' ? '<ellipse class="m-mouth" cx="60" cy="81" rx="2.2" ry="1.8"/>'
+    : mood === 'proud' ? '<path class="m-mouth" d="M53 78q7 10 14 0z"/>'
+      : '<path class="m-line-face" d="M55 79q5 5 10 0"/>';
+  const zzz = mood === 'sleepy' ? '<g class="m-zzz"><text x="96" y="40">z</text><text x="104" y="28">z</text></g>' : '';
+  return '<svg viewBox="0 0 120 108" aria-hidden="true" focusable="false">'
+    + '<ellipse class="m-shadow" cx="60" cy="101" rx="36" ry="4.5"/>'
+    + '<g class="m-figure">' + steam + body + crest + crisp
+    + '<ellipse class="m-shine" cx="33" cy="68" rx="6" ry="3" transform="rotate(-30 33 68)"/>'
+    + blush + eyes + mouth + '</g>' + zzz + '</svg>';
+}
+// opts: { mood, stage, size, still } — still: sin globito (para la evolución en Perfil)
+function mascotEl(g, opts = {}) {
+  const stage = opts.stage ?? mascotStage(g.level);
+  const mood = opts.mood || mascotMood(g);
+  const [, zh, name] = MASCOT_STAGES[stage];
+  const art = h('span', { class: 'mascot-art' });
+  art.innerHTML = mascotSvg(stage, mood);
+  const cls = 'mascot m-' + mood + (stage === 4 ? ' gold' : '') + (opts.locked ? ' locked' : '');
+  const style = opts.size ? '--m-size:' + opts.size + 'px' : null;
+  if (opts.still) return h('span', { class: cls, style, 'data-stage': stage }, art);
+  const say = h('span', { class: 'm-say', role: 'status' });
+  let n = 0;
+  let timer = 0;
+  const btn = h('button', { type: 'button', class: cls, style, 'data-stage': stage, 'data-mood': mood,
+    'aria-label': '小饺, tu dumpling (' + name + ' ' + zh + '). Tocalo para que te hable.',
+    onclick: () => {
+      const [hz, py, es] = MASCOT_SAYS[mood][n++ % MASCOT_SAYS[mood].length];
+      say.replaceChildren(h('b', { lang: 'zh-Hans', text: hz }), h('span', { text: py }), h('span', { text: es }));
+      btn.classList.remove('jump');
+      void btn.offsetWidth;                    // reinicia el salto si lo tocan seguido
+      btn.classList.add('jump', 'talking');
+      if (audio.voice || audio.tts) speak(hz);
+      clearTimeout(timer);
+      timer = setTimeout(() => btn.classList.remove('talking'), 3600);
+    } }, art, say);
+  return btn;
+}
+function mascotCard(g) {
+  const stage = mascotStage(g.level);
+  const next = MASCOT_STAGES[stage + 1];
+  const [, zh, name, note] = MASCOT_STAGES[stage];
+  return h('section', { class: 'card mascot-card' },
+    h('h2', { text: 'Tu dumpling' }),
+    h('div', { class: 'mascot-now' }, mascotEl(g, { size: 120 }),
+      h('div', {},
+        h('p', { class: 'mascot-name' }, h('b', { text: '小饺 Xiǎo Jiǎo' }), ' · ' + name + ' ', h('span', { lang: 'zh-Hans', text: zh })),
+        h('p', { text: note }),
+        h('p', { class: 'small', text: next ? 'Crece con tu nivel. En el nivel ' + next[0] + ' pasa a ' + next[2] + ' (' + next[1] + ').' : 'Llegó a su mejor forma. ¡Felicitaciones!' }),
+        h('p', { class: 'muted small', text: 'Si hoy no estudiaste, tiene sueño. Cuando cumplís la meta, se pone orgulloso.' }))),
+    h('ol', { class: 'mascot-steps', 'aria-label': 'Formas del dumpling' }, MASCOT_STAGES.map(([lv, szh, sname], i) =>
+      h('li', { class: i <= stage ? 'got' : '' }, mascotEl(g, { stage: i, mood: 'happy', size: 52, still: true, locked: i > stage }),
+        h('span', { text: sname }), h('span', { class: 'muted', text: 'Nivel ' + lv })))));
+}
 function playerCard(g) {
   const pct = Math.min(100, 100 * g.st.today / g.goal);
   const R = 26;
@@ -1207,7 +1295,7 @@ function playerCard(g) {
   ring.append(svgEl('circle', { cx: 32, cy: 32, r: R, class: 'ring-bg' }),
     svgEl('circle', { cx: 32, cy: 32, r: R, class: 'ring-fg', 'stroke-dasharray': C.toFixed(1), 'stroke-dashoffset': (C * (1 - pct / 100)).toFixed(1), transform: 'rotate(-90 32 32)' }));
   return h('section', { class: 'player' },
-    h('div', { class: 'player-goal' }, ring,
+    h('div', { class: 'player-goal' }, mascotEl(g), ring,
       h('p', {}, h('b', { text: fmt(Math.min(g.st.today, g.goal)) + ' / ' + g.goal }), h('span', { text: pct >= 100 ? '¡Meta de hoy cumplida!' : 'fichas de la meta de hoy' }))),
     h('div', { class: 'player-level' },
       h('p', { class: 'player-line' }, h('b', { text: 'Nivel ' + g.level }),
@@ -1337,6 +1425,7 @@ function viewPerfil() {
     h('p', { text: 'Mirá cuánto aprendiste y cómo venís estudiando.' })),
     playerCard(g),
     h('div', { class: 'profile-grid' },
+      mascotCard(g),
       h('section', { class: 'card' }, h('h2', { text: 'Tu progreso' }), metricTiles([
         ['XP totales', st.xp], ['fichas aprendidas', st.learned], ['palabras', st.words], ['caracteres', st.chars],
         ['piezas', st.pieces], ['medallas actuales', g.medals.filter(Boolean).length],
@@ -1831,7 +1920,8 @@ function viewSummary() {
   const perfect = !s.again && s.done >= 5;
   return [h('section', { class: 'panel summary' },
     news.level || news.medals.length || perfect ? confetti() : null,
-    h('span', { class: 'stamp', lang: 'zh-Hans', 'aria-hidden': 'true', title: news.level || perfect ? '棒 bàng: ¡genial!' : '好 hǎo: bien', text: news.level || perfect ? '棒' : '好' }),
+    h('div', { class: 'summary-top' }, mascotEl(g, { mood: 'proud', size: 76 }),
+      h('span', { class: 'stamp', lang: 'zh-Hans', 'aria-hidden': 'true', title: news.level || perfect ? '棒 bàng: ¡genial!' : '好 hǎo: bien', text: news.level || perfect ? '棒' : '好' })),
     h('h1', { text: news.level ? '¡Nivel ' + news.level + '!' : s.fresh ? 'Ya son tuyos' : perfect ? '¡Sesión perfecta!' : 'Sesión terminada' }),
     h('p', { class: 'xp-gain' }, h('b', { text: '+' + fmt(Math.max(0, s.xp || 0)) + ' XP' }),
       s.best >= 3 ? h('span', { text: ' · mejor racha ×' + s.best }) : null),
