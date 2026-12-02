@@ -28,6 +28,8 @@ Autor: [github.com/mauroemartinez](https://github.com/mauroemartinez)
   vez»), volver a la ficha anterior, tarjetas completas o simples, pronunciación
   automática, favoritos con estrella y repasos de favoritos y de difíciles.
 - **Reglas**: una sección explica todo en detalle, de los repasos a las rachas.
+- **Escritura simplificada o tradicional**: elegí en Ajustes qué forma va
+  primero. Podés buscar por las dos y practicar la que elegiste si tiene trazos.
 - **Reportar errores** desde Ajustes o una ficha: abre tu aplicación de correo
   con el hanzi y el pinyin preparados para revisar antes de enviar.
 - **Búsqueda** por carácter, por significado o por pinyin: sin tonos (`hao`), con
@@ -65,7 +67,8 @@ sin conexión la página funciona igual, sin animación ni práctica de trazos.
 
 ## Cómo se arma el orden
 
-`build/build_data.py` genera `app/data.js`, `app/es.js` y `app/strokes/`:
+`build/build_data.py` genera `app/data.js`, `app/es.js`, `app/strokes/` y
+`app/strokes-traditional/`:
 
 1. Toma las palabras de cada nivel HSK ordenadas por frecuencia.
 2. Antes de cada palabra emite los caracteres que le faltan, y antes de cada

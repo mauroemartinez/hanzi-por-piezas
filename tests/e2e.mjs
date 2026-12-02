@@ -286,9 +286,14 @@ async function volver() {
 // ===================================================================== una pantalla
 async function pantalla() {
   console.log('\n# Estudio en una sola pantalla');
-  for (const [w, hgt] of [[390, 844], [360, 740], [320, 568], [1366, 768], [1280, 720]]) {
+  for (const [w, hgt, trad] of [[390, 844], [360, 740], [320, 568], [1366, 768], [1280, 720], [320, 568, true], [1280, 720, true]]) {
     const p = await openPage({ width: w, height: hgt, dpr: 1, mobile: w < 720 });
     await p.storage(`localStorage.clear(); localStorage.setItem('hp1.meta', JSON.stringify({ v: 2, simple: true, autoAudio: false }))`);
+    if (trad) {
+      const known = await p.eval(`HP.items.slice(0, HP.items.findIndex(it => it.h === '这')).map(it => it.h)`);
+      await p.storage(`localStorage.setItem('hp1.meta', JSON.stringify({...JSON.parse(localStorage.getItem('hp1.meta')), script: 'traditional'}));
+        localStorage.setItem('hp1.cards', JSON.stringify(Object.fromEntries(${JSON.stringify(known)}.map(h => [h, [5, 5, Date.now() + ${DAY}, Date.now(), 1, 0]]))))`);
+    }
     // con tarjetas simples, la página no scrollea y la ficha entra entera en su caja
     const fits = () => p.eval(`(() => { const doc = document.scrollingElement; const panel = document.querySelector('main > .panel'); return { page: doc.scrollHeight <= innerHeight + 1 && doc.scrollWidth <= innerWidth + 1, panel: !panel || panel.scrollHeight <= panel.clientHeight + 1 }; })()`);
     const bad = [];
@@ -312,7 +317,7 @@ async function pantalla() {
       if (!f.page || !f.panel) bad.push('dorso ' + (i + 1) + ' ' + JSON.stringify(f));
       await p.key('3');
     }
-    ok(bad.length === 0, `${w}×${hgt}: tarjetas simples: aprender y repasar sin scroll`, bad);
+    ok(bad.length === 0, `${w}×${hgt}${trad ? ' tradicional' : ''}: tarjetas simples: aprender y repasar sin scroll`, bad);
     ok(await p.eval(`document.querySelector('.top').getBoundingClientRect().height === 0 && document.querySelector('.nav').getBoundingClientRect().height === 0`), `${w}×${hgt}: durante el estudio no se ven cabecera ni pestañas`);
     await p.waitFor(`document.querySelector('.summary')`);
     await sleep(450);
@@ -325,6 +330,65 @@ async function pantalla() {
     consoleErrors.push(...p.logs);
     await p.close();
   }
+}
+
+async function tradicional() {
+  console.log('\n# Escritura simplificada y tradicional');
+  const p = await desktop();
+  await p.storage(`localStorage.clear()`);
+  await p.goto(BASE + '#ajustes');
+  await p.waitFor(`document.querySelector('#set-script')`);
+  ok(await p.eval(`document.querySelector('#set-script').value === 'simplified'`), 'simplificado viene seleccionado por defecto');
+  const select = value => p.eval(`{ const s = document.querySelector('#set-script'); s.value = '${value}'; s.dispatchEvent(new Event('change')); }`);
+  const search = async (q, hz) => {
+    await p.waitFor(`document.querySelector('#f-q')`);
+    await p.eval(`{ const s = document.querySelector('#f-q'); s.value = '${q}'; s.dispatchEvent(new Event('input')); }`);
+    const idx = await p.eval(`HP.items.find(i => i.h === '${hz}').i`);
+    const selector = `.row[data-i="${idx}"]`;
+    await p.waitFor(`document.querySelector('${selector}')`);
+    return selector;
+  };
+  await p.goto(BASE + '#lista');
+  let row = await search('爾', '尔');
+  ok(await p.eval(`document.querySelector('${row} .row-h').textContent === '尔' && document.querySelector('${row} .writing-variant b').textContent === '爾'`), 'la búsqueda tradicional encuentra la ficha simplificada');
+  await p.goto(BASE + '#ajustes');
+  await p.waitFor(`document.querySelector('#set-script')`);
+  await select('traditional');
+  await p.goto(BASE + 'styles.css', 'none');
+  await p.goto(BASE + '#lista');
+  row = await search('尔', '尔');
+  ok(await p.eval(`document.querySelector('${row} .row-h').textContent === '爾' && document.querySelector('${row} .writing-variant b').textContent === '尔'`), 'recarga en modo tradicional y también encuentra por simplificado');
+  await p.click(row);
+  await p.waitFor(`document.querySelector('#detail svg[aria-label="爾"]')`);
+  ok(await p.eval(`document.querySelector('#detail-title').textContent.startsWith('爾') && document.querySelector('#detail .writing-variant').textContent === 'Simplificado 尔'`), 'el detalle dibuja el tradicional y muestra el simplificado como alternativa');
+  await p.clickText('Practicar', '#detail button');
+  await p.waitFor(`document.querySelector('#detail .hw svg')`);
+  ok(true, 'se puede practicar el carácter con sus trazos tradicionales');
+  await p.clickText('Ya lo sé', '#detail button');
+  ok(await p.eval(`Object.keys(HP.cards()).join() === '尔'`), 'el progreso sigue guardado bajo el simplificado');
+  await p.click('#detail-close');
+  row = await search('薙', '剃');
+  await p.click(row);
+  ok(await p.eval(`document.querySelector('#detail .cell-text').textContent === '薙' &&
+    [...document.querySelectorAll('#detail .stage-bar button[title="Ver trazos"], #detail .stage-bar button[title="Practicar"]')].filter(b => b.disabled).length === 2`), 'sin trazos, muestra texto y deshabilita las dos acciones');
+  await p.click('#detail-close');
+  row = await search('我們', '我们');
+  await p.click(row);
+  await p.waitFor(`document.querySelector('#detail .cell[aria-label="Ver 們"] svg')`);
+  ok(await p.eval(`document.querySelector('#detail-title').textContent.startsWith('我們') && document.querySelector('#detail .writing-variant b').textContent === '我们'`), 'las palabras usan sus formas y glifos tradicionales');
+  await p.click('#detail .cell[aria-label="Ver 們"]');
+  ok(await p.eval(`document.querySelector('#detail-title').textContent.startsWith('們')`), 'tocar el carácter de una palabra abre su ficha');
+  await p.click('#detail-close');
+  await p.goto(BASE + '#ajustes');
+  await p.waitFor(`document.querySelector('#set-script')`);
+  await select('simplified');
+  await p.goto(BASE + '#lista');
+  row = await search('爾', '尔');
+  await p.click(row);
+  await p.waitFor(`document.querySelector('#detail svg[aria-label="尔"]')`);
+  ok(await p.eval(`document.querySelector('#detail .writing-variant b').textContent === '爾' && document.querySelector('#detail .state-line').textContent.includes('Próximo repaso')`), 'volver a simplificado conserva el repaso programado');
+  consoleErrors.push(...p.logs);
+  await p.close();
 }
 
 // ===================================================================== escritura
@@ -587,7 +651,7 @@ async function sinConexion() {
 // =====================================================================
 let crashed = null;
 try {
-  const parts = [busqueda, repaso, racha, favoritos, volver, pantalla, escritura, pestanas, copias, deshacerSincronizado, sinConexion];
+  const parts = [busqueda, repaso, racha, favoritos, volver, pantalla, tradicional, escritura, pestanas, copias, deshacerSincronizado, sinConexion];
   const names = process.argv.slice(2);
   if (names.some(name => !parts.some(part => part.name === name))) throw new Error('Sección desconocida. Opciones: ' + parts.map(p => p.name).join(', '));
   await start();

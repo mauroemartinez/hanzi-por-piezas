@@ -30,8 +30,6 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 
 ## Ideas
 
-- [ ] **Carácter tradicional**: interruptor simplificado / tradicional, y que también
-      se pueda aprender el tradicional (`data.js` ya trae la forma tradicional en `x.t`).
 - [ ] **Oraciones de ejemplo**: 1 a 3 por ficha, de muy simple a avanzada.
 - [ ] **Cuentos o historietas** cada cierta cantidad de caracteres aprendidos:
       unas 4/5 partes con lo que ya sabés y 1/5 nuevo, que se aprende por contexto
@@ -67,3 +65,5 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 - Validación de copias y ajustes, aviso de almacenamiento lleno y favoritos que
   se actualizan al cerrar el detalle.
 - Control automático del currículo, las traducciones generadas y los trazos.
+- Escritura simplificada o tradicional en estudio, detalle y Lista, con búsqueda
+  por ambas formas, trazos propios y un solo progreso por ficha.

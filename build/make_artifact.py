@@ -5,7 +5,7 @@ Un Artifact recibe solo el contenido de la página (sin <!doctype>, <html>,
 <head> ni <body>), así que este script toma app/index.html, se queda con lo
 marcado entre «head:start/end» y «body:start/end», y deja adentro los estilos
 y app.js. Los datos (data.js, es.js, strokes/) se publican como archivos
-aparte, tal como están en app/.
+aparte, tal como están en app/, incluidos los de strokes-traditional/.
 
 Uso (desde la raíz del proyecto):
   python -I build/make_artifact.py --app app --out dist/hanzi-por-piezas.html

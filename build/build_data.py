@@ -448,6 +448,11 @@ def main():
                 no_gloss.append(key)
 
         if len(key) == 1:
+            # Para los caracteres que solo aparecen dentro de palabras, manda el uso en contexto.
+            if (info is None or not forms or not forms[0][2]) and trad_use.get(key):
+                trad = trad_use[key].most_common(1)[0][0]
+                if trad != key:
+                    extra['t'] = trad
             seq = entry.get("decomposition") or ""
             if seq and not seq.startswith(UNKNOWN) and not is_atomic(key):
                 extra["d"] = seq
@@ -466,6 +471,11 @@ def main():
 
     single = [key for key in order if len(key) == 1]
     missing_strokes = [ch for ch in single if ch not in graphics]
+    traditional = {
+        trad for rec in records if len(rec) > 7 and rec[7].get("t")
+        for ch, trad in zip(rec[0], rec[7]["t"]) if ch != trad
+    }
+    trad_only = sorted((traditional & graphics.keys()) - set(single))
 
     # ---------- diagnóstico ----------
     print(f"entradas HSK: {len(words)}  ·  caracteres en palabras: {len(curr_chars)}  ·  ítems: {len(order)}")
@@ -476,6 +486,8 @@ def main():
         print(f"{BAND_NAMES[band]:<10} {c[2]:>9} {c[3]:>8} {c[1]:>11} {c[0]:>7} {total:>7} {c['adelantados']:>13}")
     print("sin glosa:", len(no_gloss), "".join(no_gloss[:60]))
     print("sin trazos:", len(missing_strokes), "".join(missing_strokes[:80]))
+    print(f"tradicionales únicos: {len(traditional & graphics.keys())} con trazos "
+          f"({len(trad_only)} nuevos), {len(traditional - graphics.keys())} sin trazos")
     kinds = "pcWC"
     for i, rec in enumerate(records[: args.show]):
         deps = " ".join(order[d] for d in rec[6])
@@ -502,6 +514,8 @@ def main():
         "built": datetime.date.today().isoformat(),
         "bands": [BAND_NAMES[b] for b in range(1, EXTRA_BAND + 1)],
         "shard": SHARD,
+        "tradStrokes": {ch: f"{i // SHARD:03d}" for i, ch in enumerate(trad_only)},
+        "missingStrokes": missing_strokes,
         "counts": {str(b): sum(stats[b][k] for k in range(4)) for b in range(1, EXTRA_BAND + 1)},
     }
     data_path = os.path.join(args.out, "data.js")
@@ -538,33 +552,36 @@ def main():
     print(f"pistas de etimología en español: {len(ety_out)} de {len(hints)}"
           + (f" (sin pista que traducir: {''.join(unknown_ety[:30])})" if unknown_ety else ""))
 
-    stroke_dir = os.path.join(args.out, "strokes")
-    os.makedirs(stroke_dir, exist_ok=True)
-    for name in os.listdir(stroke_dir):
-        if re.fullmatch(r"\d{3}\.js", name):
-            os.remove(os.path.join(stroke_dir, name))
-    total_bytes = 0
-    shards = 0
-    for start in range(0, len(single), SHARD):
-        chunk = {}
-        for ch in single[start:start + SHARD]:
-            g = graphics.get(ch)
-            if not g:
-                continue
-            entry = mmah.get(ch) or {}
-            chunk[ch] = {
-                "s": g["strokes"],
-                "m": g["medians"],
-                "g": stroke_groups(entry.get("decomposition"), entry.get("matches"), ch),
-            }
-        n = start // SHARD
-        body = "HP_STROKES(%d,%s);\n" % (n, json.dumps(chunk, ensure_ascii=False, separators=(",", ":")))
-        with open(os.path.join(stroke_dir, "%03d.js" % n), "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(body)
-        total_bytes += len(body.encode("utf-8"))
-        shards += 1
-    print(f"escrito {data_path} ({os.path.getsize(data_path)/1e6:.2f} MB), "
-          f"{shards} archivos de trazos ({total_bytes/1e6:.2f} MB)")
+    def write_strokes(folder, characters):
+        stroke_dir = os.path.join(args.out, folder)
+        os.makedirs(stroke_dir, exist_ok=True)
+        total_bytes = 0
+        for i, start in enumerate(range(0, len(characters), SHARD)):
+            chunk = {}
+            for ch in characters[start:start + SHARD]:
+                g = graphics.get(ch)
+                if not g:
+                    continue
+                entry = mmah.get(ch) or {}
+                chunk[ch] = {
+                    "s": g["strokes"],
+                    "m": g["medians"],
+                    "g": stroke_groups(entry.get("decomposition"), entry.get("matches"), ch),
+                }
+            ident = i if folder == 'strokes' else f'{i:03d}'
+            body = "HP_STROKES(%s,%s);\n" % (json.dumps(ident), json.dumps(chunk, ensure_ascii=False, separators=(",", ":")))
+            with open(os.path.join(stroke_dir, "%03d.js" % i), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(body)
+            total_bytes += len(body.encode("utf-8"))
+        shards = (len(characters) + SHARD - 1) // SHARD
+        for name in os.listdir(stroke_dir):
+            if re.fullmatch(r"\d{3}\.js", name) and int(name[:3]) >= shards:
+                os.remove(os.path.join(stroke_dir, name))
+        print(f"{folder}: {shards} archivos de trazos ({total_bytes/1e6:.2f} MB)")
+
+    print(f"escrito {data_path} ({os.path.getsize(data_path)/1e6:.2f} MB)")
+    write_strokes('strokes', single)
+    write_strokes('strokes-traditional', trad_only)
 
 
 if __name__ == "__main__":
