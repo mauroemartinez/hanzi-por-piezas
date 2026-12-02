@@ -1181,30 +1181,35 @@ function itemPanel(it, opts = {}) {
 // ============ juego ============
 // Nivel, meta del día y medallas se calculan siempre a partir de las fichas: no se
 // guardan aparte, así que no hay nada que pueda desfasarse entre pestañas o con la cuenta.
+// Festejos y logros van siempre en tres renglones: caracteres, pinyin y el idioma elegido en Ajustes.
+const tr = (es, en) => (meta.lang === 'en' ? en : es);
+// [carácter, nombre, cómo se gana, condición, pinyin, name, how to earn it]
 const MEDALS = [
-  ['一', 'Primer paso', 'Aprendé tu primer ítem', g => g.st.learned >= 1],
-  ['十', 'Diez', '10 ítems aprendidos', g => g.st.learned >= 10],
-  ['百', 'Cien', '100 ítems aprendidos', g => g.st.learned >= 100],
-  ['千', 'Mil', '1.000 ítems aprendidos', g => g.st.learned >= 1000],
-  ['片', 'Rompecabezas', '50 piezas aprendidas', g => g.st.pieces >= 50],
-  ['部', 'Arquitecto', '200 piezas aprendidas', g => g.st.pieces >= 200],
-  ['字', 'Letrado', '100 caracteres aprendidos', g => g.st.chars >= 100],
-  ['词', 'Vocabulario', '500 palabras aprendidas', g => g.st.words >= 500],
-  ['铁', 'Memoria de hierro', '25 fichas que ya recordás por más de un mes', g => g.solid >= 25],
-  ['级', 'Nivel diez', 'Llegá al nivel 10', g => g.level >= 10],
-  ['日', 'Meta cumplida', 'Completá la meta de un día', g => g.st.today >= g.goal],
-  ['火', 'Encendido', '3 días seguidos', g => g.run >= 3],
-  ['周', 'Semana entera', '7 días seguidos', g => g.run >= 7],
-  ['月', 'Mes entero', '30 días seguidos', g => g.run >= 30],
-  ['恒', 'Constancia', '100 días seguidos', g => g.run >= 100],
-  ['成', 'Primera frase', 'Podés leer una frase entera de Frases', g => g.phrases >= 1],
-  ['语', 'Refranero', 'Podés leer 10 frases de Frases', g => g.phrases >= 10],
-  ['星', 'Coleccionista', 'Marcá 10 favoritos', g => g.favs >= 10],
-  ['初', 'HSK 1', 'Completá la etapa HSK 1', g => g.st.byBand[1] >= D.counts[1]],
-  ['中', 'HSK 2', 'Completá la etapa HSK 2', g => g.st.byBand[2] >= D.counts[2]],
-  ['高', 'HSK 3', 'Completá la etapa HSK 3', g => g.st.byBand[3] >= D.counts[3]],
-  ['四', 'HSK 4', 'Completá la etapa HSK 4', g => g.st.byBand[4] >= D.counts[4]],
+  ['一', 'Primer paso', 'Aprendé tu primer ítem', g => g.st.learned >= 1, 'yī', 'First step', 'Learn your first item'],
+  ['十', 'Diez', '10 ítems aprendidos', g => g.st.learned >= 10, 'shí', 'Ten', '10 items learned'],
+  ['百', 'Cien', '100 ítems aprendidos', g => g.st.learned >= 100, 'bǎi', 'Hundred', '100 items learned'],
+  ['千', 'Mil', '1.000 ítems aprendidos', g => g.st.learned >= 1000, 'qiān', 'Thousand', '1,000 items learned'],
+  ['片', 'Rompecabezas', '50 piezas aprendidas', g => g.st.pieces >= 50, 'piàn', 'Puzzle', '50 pieces learned'],
+  ['部', 'Arquitecto', '200 piezas aprendidas', g => g.st.pieces >= 200, 'bù', 'Architect', '200 pieces learned'],
+  ['字', 'Letrado', '100 caracteres aprendidos', g => g.st.chars >= 100, 'zì', 'Lettered', '100 characters learned'],
+  ['词', 'Vocabulario', '500 palabras aprendidas', g => g.st.words >= 500, 'cí', 'Vocabulary', '500 words learned'],
+  ['铁', 'Memoria de hierro', '25 fichas que ya recordás por más de un mes', g => g.solid >= 25, 'tiě', 'Iron memory', '25 cards you remember for over a month'],
+  ['级', 'Nivel diez', 'Llegá al nivel 10', g => g.level >= 10, 'jí', 'Level ten', 'Reach level 10'],
+  ['日', 'Meta cumplida', 'Completá la meta de un día', g => g.st.today >= g.goal, 'rì', 'Goal met', 'Complete a daily goal'],
+  ['火', 'Encendido', '3 días seguidos', g => g.run >= 3, 'huǒ', 'On fire', '3 days in a row'],
+  ['周', 'Semana entera', '7 días seguidos', g => g.run >= 7, 'zhōu', 'Full week', '7 days in a row'],
+  ['月', 'Mes entero', '30 días seguidos', g => g.run >= 30, 'yuè', 'Full month', '30 days in a row'],
+  ['恒', 'Constancia', '100 días seguidos', g => g.run >= 100, 'héng', 'Perseverance', '100 days in a row'],
+  ['成', 'Primera frase', 'Podés leer una frase entera de Frases', g => g.phrases >= 1, 'chéng', 'First phrase', 'You can read a whole phrase in Frases'],
+  ['语', 'Refranero', 'Podés leer 10 frases de Frases', g => g.phrases >= 10, 'yǔ', 'Proverb reader', 'You can read 10 phrases in Frases'],
+  ['星', 'Coleccionista', 'Marcá 10 favoritos', g => g.favs >= 10, 'xīng', 'Collector', 'Mark 10 favorites'],
+  ['初', 'HSK 1', 'Completá la etapa HSK 1', g => g.st.byBand[1] >= D.counts[1], 'chū', 'HSK 1', 'Complete the HSK 1 stage'],
+  ['中', 'HSK 2', 'Completá la etapa HSK 2', g => g.st.byBand[2] >= D.counts[2], 'zhōng', 'HSK 2', 'Complete the HSK 2 stage'],
+  ['高', 'HSK 3', 'Completá la etapa HSK 3', g => g.st.byBand[3] >= D.counts[3], 'gāo', 'HSK 3', 'Complete the HSK 3 stage'],
+  ['四', 'HSK 4', 'Completá la etapa HSK 4', g => g.st.byBand[4] >= D.counts[4], 'sì', 'HSK 4', 'Complete the HSK 4 stage'],
 ];
+const medalName = m => tr(m[1], m[5]);
+const medalHow = m => tr(m[2], m[6]);
 // Fichas firmes: la memoria las sostiene más de un mes (estabilidad de FSRS, en días).
 const solidCards = () => Object.values(cards).filter(c => c[4] >= 0 && c[0] >= 30).length;
 const levelFloor = n => 60 * n * (n - 1) / 2;       // XP con que se llega al nivel n: 0, 60, 180, 360…
@@ -1242,11 +1247,19 @@ function cnNum(n) {
   if (n < 100) return CN_DIGIT[Math.floor(n / 10)] + '十' + (n % 10 ? CN_DIGIT[n % 10] : '');
   return String(n);
 }
+const PY_DIGIT = ['líng', 'yī', 'èr', 'sān', 'sì', 'wǔ', 'liù', 'qī', 'bā', 'jiǔ'];
+function pyNum(n) {
+  if (n < 10) return PY_DIGIT[n];
+  if (n < 20) return 'shí' + (n % 10 ? PY_DIGIT[n % 10] : '');
+  if (n < 100) return PY_DIGIT[Math.floor(n / 10)] + 'shí' + (n % 10 ? PY_DIGIT[n % 10] : '');
+  return String(n);
+}
 function medalEl(m, on, i = 0) {
-  return h('li', { class: 'medal' + (on ? ' on' : ''), title: m[2], style: '--i:' + i },
-    h('span', { class: 'medal-h', lang: 'zh-Hans', 'aria-hidden': 'true', text: m[0] }),
-    h('span', { class: 'medal-t', text: m[1] }),
-    h('span', { class: 'sr-only', text: on ? ' (ganada)' : ' (falta: ' + m[2] + ')' }));
+  return h('li', { class: 'medal' + (on ? ' on' : ''), title: medalHow(m), style: '--i:' + i },
+    h('span', { class: 'medal-h', lang: 'zh-Hans', text: m[0] }),
+    h('span', { class: 'medal-py', text: m[4] }),
+    h('span', { class: 'medal-t', text: medalName(m) }),
+    h('span', { class: 'sr-only', text: on ? ' (ganada)' : ' (falta: ' + medalHow(m) + ')' }));
 }
 // ============ compañeros: cuatro comidas chinas que crecen con lo que estudiás ============
 // Empezás con 小饺. Cuando un compañero llega a su última forma, se suma el siguiente.
@@ -1254,38 +1267,40 @@ function medalEl(m, on, i = 0) {
 // estudiás (on), desde cuánta XP (since) y lo que juntó cada uno antes (xp). El resto sale de las fichas.
 const PET_LEVELS = [1, 3, 6, 10, 15];
 const PETS = [
-  { id: 'jiao', zh: '小饺', py: 'Xiǎo Jiǎo', food: 'dumpling', stages: [
-    [1, '面团', 'miàntuán', 'Masa', 'Una bolita de masa con ganas de aprender.'],
-    [3, '小饺子', 'xiǎo jiǎozi', 'Chiquito', 'Ya tiene sus primeros pliegues.'],
-    [6, '饺子', 'jiǎozi', 'Dumpling', 'Cinco pliegues: un dumpling hecho y derecho.'],
-    [10, '蒸饺', 'zhēngjiǎo', 'Al vapor', 'Recién salido de la vaporera.'],
-    [15, '锅贴', 'guōtiē', 'Dorado', 'Dorado a la plancha: crocante abajo, tierno arriba.']] },
-  { id: 'bao', zh: '小包', py: 'Xiǎo Bāo', food: 'bao', stages: [
-    [1, '面团', 'miàntuán', 'Masa', 'Un bollito de masa que todavía no levó.'],
-    [3, '小包子', 'xiǎo bāozi', 'Bollito', 'Ya se le ve el remolino de pliegues.'],
-    [6, '包子', 'bāozi', 'Bao', 'Esponjoso y relleno, como en un desayuno en Pekín.'],
-    [10, '蒸包', 'zhēngbāo', 'Al vapor', 'Recién salido de la vaporera de bambú.'],
-    [15, '生煎包', 'shēngjiānbāo', 'Dorado', 'Dorado abajo, con sésamo y cebolla de verdeo, como en Shanghái.']] },
-  { id: 'yuan', zh: '圆圆', py: 'Yuányuan', food: 'tangyuan', stages: [
-    [1, '糯米团', 'nuòmǐtuán', 'Arroz', 'Una bolita de arroz glutinoso.'],
-    [3, '小汤圆', 'xiǎo tāngyuán', 'Bolita', 'Redondita y suave.'],
-    [6, '汤圆', 'tāngyuán', 'Tangyuan', 'En su bol de caldo dulce.'],
-    [10, '热汤圆', 'rè tāngyuán', 'Calentito', 'Humeante: se come en familia.'],
-    [15, '元宵', 'yuánxiāo', 'Farolito', 'Rosado y con farol, como en la Fiesta de los Faroles.']] },
-  { id: 'bing', zh: '饼饼', py: 'Bǐngbing', food: 'pastel de luna', stages: [
-    [1, '面团', 'miàntuán', 'Masa', 'Masa dulce, todavía sin hornear.'],
-    [3, '小月饼', 'xiǎo yuèbǐng', 'Pastelito', 'Redondo como la luna llena.'],
-    [6, '月饼', 'yuèbǐng', 'Pastel de luna', 'Con su flor en relieve, listo para el Festival del Medio Otoño.'],
-    [10, '福月饼', 'fú yuèbǐng', 'Con sello', 'Lleva estampado 福, «buena suerte».'],
-    [15, '金月饼', 'jīn yuèbǐng', 'Dorado', 'Dorado como la luna de otoño.']] },
+  { id: 'jiao', zh: '小饺', py: 'Xiǎo Jiǎo', food: 'dumpling', foodEn: 'dumpling', stages: [
+    [1, '面团', 'miàntuán', 'Masa', 'Una bolita de masa con ganas de aprender.', 'Dough'],
+    [3, '小饺子', 'xiǎo jiǎozi', 'Chiquito', 'Ya tiene sus primeros pliegues.', 'Little one'],
+    [6, '饺子', 'jiǎozi', 'Dumpling', 'Cinco pliegues: un dumpling hecho y derecho.', 'Dumpling'],
+    [10, '蒸饺', 'zhēngjiǎo', 'Al vapor', 'Recién salido de la vaporera.', 'Steamed'],
+    [15, '锅贴', 'guōtiē', 'Dorado', 'Dorado a la plancha: crocante abajo, tierno arriba.', 'Pan-fried']] },
+  { id: 'bao', zh: '小包', py: 'Xiǎo Bāo', food: 'bao', foodEn: 'bao', stages: [
+    [1, '面团', 'miàntuán', 'Masa', 'Un bollito de masa que todavía no levó.', 'Dough'],
+    [3, '小包子', 'xiǎo bāozi', 'Bollito', 'Ya se le ve el remolino de pliegues.', 'Little bun'],
+    [6, '包子', 'bāozi', 'Bao', 'Esponjoso y relleno, como en un desayuno en Pekín.', 'Bao'],
+    [10, '蒸包', 'zhēngbāo', 'Al vapor', 'Recién salido de la vaporera de bambú.', 'Steamed'],
+    [15, '生煎包', 'shēngjiānbāo', 'Dorado', 'Dorado abajo, con sésamo y cebolla de verdeo, como en Shanghái.', 'Pan-fried']] },
+  { id: 'yuan', zh: '圆圆', py: 'Yuányuan', food: 'tangyuan', foodEn: 'tangyuan', stages: [
+    [1, '糯米团', 'nuòmǐtuán', 'Arroz', 'Una bolita de arroz glutinoso.', 'Rice dough'],
+    [3, '小汤圆', 'xiǎo tāngyuán', 'Bolita', 'Redondita y suave.', 'Little ball'],
+    [6, '汤圆', 'tāngyuán', 'Tangyuan', 'En su bol de caldo dulce.', 'Tangyuan'],
+    [10, '热汤圆', 'rè tāngyuán', 'Calentito', 'Humeante: se come en familia.', 'Warm'],
+    [15, '元宵', 'yuánxiāo', 'Farolito', 'Rosado y con farol, como en la Fiesta de los Faroles.', 'Lantern Festival']] },
+  { id: 'bing', zh: '饼饼', py: 'Bǐngbing', food: 'pastel de luna', foodEn: 'mooncake', stages: [
+    [1, '面团', 'miàntuán', 'Masa', 'Masa dulce, todavía sin hornear.', 'Dough'],
+    [3, '小月饼', 'xiǎo yuèbǐng', 'Pastelito', 'Redondo como la luna llena.', 'Little cake'],
+    [6, '月饼', 'yuèbǐng', 'Pastel de luna', 'Con su flor en relieve, listo para el Festival del Medio Otoño.', 'Mooncake'],
+    [10, '福月饼', 'fú yuèbǐng', 'Con sello', 'Lleva estampado 福, «buena suerte».', 'Stamped'],
+    [15, '金月饼', 'jīn yuèbǐng', 'Dorado', 'Dorado como la luna de otoño.', 'Golden']] },
 ];
 // Un nombre chino como se aprende a leer: primero los caracteres, abajo el pinyin y, si hace falta, el significado.
 const zhWord = (zh, py, es, cls = '') => h('span', { class: 'zw ' + cls }, h('b', { lang: 'zh-Hans', text: zh }), h('span', { class: 'zw-py', text: py }), es ? h('span', { class: 'zw-es', text: es }) : null);
 const PET = id => PETS.find(p => p.id === id) || PETS[0];
+const stageName = st => tr(st[3], st[5]);
+const petFood = def => tr(def.food, def.foodEn);
 const MASCOT_SAYS = {
-  sleepy: [['我们学习吧！', 'Wǒmen xuéxí ba!', '¡Estudiemos!'], ['好困……', 'Hǎo kùn…', 'Qué sueño…'], ['今天还没学习。', 'Jīntiān hái méi xuéxí.', 'Hoy todavía no estudiamos.']],
-  happy: [['加油！', 'Jiāyóu!', '¡Dale, vos podés!'], ['很好！', 'Hěn hǎo!', '¡Muy bien!'], ['再来一个！', 'Zài lái yí ge!', '¡Otro más!']],
-  proud: [['太棒了！', 'Tài bàng le!', '¡Genial!'], ['你真厉害！', 'Nǐ zhēn lìhai!', '¡Sos un crack!'], ['今天的目标完成了！', 'Jīntiān de mùbiāo wánchéng le!', '¡Meta de hoy cumplida!']],
+  sleepy: [['我们学习吧！', 'Wǒmen xuéxí ba!', '¡Estudiemos!', 'Let’s study!'], ['好困……', 'Hǎo kùn…', 'Qué sueño…', 'So sleepy…'], ['今天还没学习。', 'Jīntiān hái méi xuéxí.', 'Hoy todavía no estudiamos.', 'We haven’t studied yet today.']],
+  happy: [['加油！', 'Jiāyóu!', '¡Dale, vos podés!', 'Come on, you can do it!'], ['很好！', 'Hěn hǎo!', '¡Muy bien!', 'Very good!'], ['再来一个！', 'Zài lái yí ge!', '¡Otro más!', 'One more!']],
+  proud: [['太棒了！', 'Tài bàng le!', '¡Genial!', 'Awesome!'], ['你真厉害！', 'Nǐ zhēn lìhai!', '¡Sos un crack!', 'You’re amazing!'], ['今天的目标完成了！', 'Jīntiān de mùbiāo wánchéng le!', '¡Meta de hoy cumplida!', 'Today’s goal is done!']],
 };
 const mascotStage = level => PET_LEVELS.reduce((n, lv, i) => (level >= lv ? i : n), 0);
 const levelOf = xp => { let n = 1; while (levelFloor(n + 1) <= xp) n++; return n; };
@@ -1391,14 +1406,14 @@ function mascotEl(g, opts = {}) {
   const style = opts.size ? '--m-size:' + opts.size + 'px' : null;
   if (opts.still) return h('span', { class: cls, style, 'data-stage': stage, 'data-pet': pet.id }, art);
   const say = h('span', { class: 'm-say', role: 'status' });
-  const lines = mood === 'happy' ? [['我是' + pet.zh + '！', 'Wǒ shì ' + pet.py + '!', '¡Soy ' + pet.zh + '!'], ...MASCOT_SAYS.happy] : MASCOT_SAYS[mood];
+  const lines = mood === 'happy' ? [['我是' + pet.zh + '！', 'Wǒ shì ' + pet.py + '!', '¡Soy ' + pet.zh + '!', 'I’m ' + pet.zh + '!'], ...MASCOT_SAYS.happy] : MASCOT_SAYS[mood];
   let n = 0;
   let timer = 0;
   const btn = h('button', { type: 'button', class: cls, style, 'data-stage': stage, 'data-pet': pet.id, 'data-mood': mood,
     'aria-label': pet.zh + ', tu ' + pet.food + ' (' + name + ' ' + zh + '). Tocalo para que te hable.',
     onclick: () => {
-      const [hz, py, es] = lines[n++ % lines.length];
-      say.replaceChildren(h('b', { lang: 'zh-Hans', text: hz }), h('span', { text: py }), h('span', { text: es }));
+      const [hz, py, es, en] = lines[n++ % lines.length];
+      say.replaceChildren(h('b', { lang: 'zh-Hans', text: hz }), h('span', { text: py }), h('span', { text: tr(es, en) }));
       btn.classList.remove('jump');
       void btn.offsetWidth;                    // reinicia el salto si lo tocan seguido
       btn.classList.add('jump', 'talking');
@@ -1420,13 +1435,13 @@ function mascotCard(g) {
     h('h2', { text: 'Tu compañero' }),
     h('div', { class: 'mascot-now' }, mascotEl(g, { size: 120 }),
       h('div', {},
-        h('p', { class: 'mascot-name' }, zhWord(def.zh, def.py, null, 'big'), h('span', { class: 'mascot-sep', 'aria-hidden': 'true', text: '·' }), zhWord(zh, py, name)),
+        h('p', { class: 'mascot-name' }, zhWord(def.zh, def.py, null, 'big'), h('span', { class: 'mascot-sep', 'aria-hidden': 'true', text: '·' }), zhWord(zh, py, stageName(def.stages[stage]))),
         h('p', { text: note }),
         h('p', { class: 'small' }, h('b', { text: 'Nivel ' + level + '. ' }), grow),
         h('p', { class: 'muted small', text: 'Si hoy no estudiaste, tiene sueño. Cuando cumplís la meta, se pone orgulloso.' }))),
-    h('ol', { class: 'mascot-steps', 'aria-label': 'Formas de ' + def.zh }, def.stages.map(([lv, szh, spy, sname], i) =>
+    h('ol', { class: 'mascot-steps', 'aria-label': 'Formas de ' + def.zh }, def.stages.map(([lv, szh, spy], i) =>
       h('li', { class: i <= stage ? 'got' : '' }, mascotEl(g, { pet: def.id, stage: i, mood: 'happy', size: 52, still: true, locked: i > stage }),
-        zhWord(szh, spy, sname), h('span', { class: 'muted', text: 'Nivel ' + lv })))),
+        zhWord(szh, spy, stageName(def.stages[i])), h('span', { class: 'muted', text: 'Nivel ' + lv })))),
     h('h3', { class: 'pets-title', text: 'Compañeros' }),
     h('p', { class: 'muted small', text: 'Solo crece el que está con vos. Cuando uno llega a su última forma, se suma otro.' }),
     h('ul', { class: 'pets' }, g.pets.list.map((p, i) => {
@@ -1437,7 +1452,7 @@ function mascotCard(g) {
         'aria-label': p.open ? p.def.zh + ' ' + p.def.py + ', ' + p.def.food + ', nivel ' + p.level + (on ? ' (con vos)' : '') : 'Bloqueado: ' + hint,
         onclick: () => { choosePet(p.def.id); render(); } },
         mascotEl(g, { pet: p.def.id, stage: p.open ? p.stage : 2, mood: 'happy', size: 52, still: true, locked: !p.open }),
-        p.open ? zhWord(p.def.zh, p.def.py, p.def.food) : h('b', { class: 'zw', text: '？' }),
+        p.open ? zhWord(p.def.zh, p.def.py, petFood(p.def)) : h('b', { class: 'zw', text: '？' }),
         h('span', { class: 'muted', text: hint })));
     })));
 }
@@ -1450,7 +1465,7 @@ function playerCard(g) {
     svgEl('circle', { cx: 32, cy: 32, r: R, class: 'ring-fg', 'stroke-dasharray': C.toFixed(1), 'stroke-dashoffset': (C * (1 - pct / 100)).toFixed(1), transform: 'rotate(-90 32 32)' }));
   return h('section', { class: 'player' },
     h('div', { class: 'player-goal' }, mascotEl(g), ring,
-      h('p', {}, h('b', { text: fmt(Math.min(g.st.today, g.goal)) + ' / ' + g.goal }), h('span', { text: pct >= 100 ? '¡Meta de hoy cumplida!' : 'fichas de la meta de hoy' }))),
+      h('p', {}, h('b', { text: fmt(Math.min(g.st.today, g.goal)) + ' / ' + g.goal }), pct >= 100 ? zhWord('目标完成了！', 'Mùbiāo wánchéng le!', tr('¡Meta de hoy cumplida!', 'Today’s goal is done!'), 'goal-done') : h('span', { text: 'fichas de la meta de hoy' }))),
     h('div', { class: 'player-level' },
       h('p', { class: 'player-line' }, h('b', { text: 'Nivel ' + g.level }),
         h('span', { class: 'seal', lang: 'zh-Hans', 'aria-hidden': 'true', title: 'Nivel ' + g.level + ' en chino', text: cnNum(g.level) + '级' }),
@@ -2021,7 +2036,7 @@ function viewReview() {
       h('a', { class: 'btn btn-quiet', href: '#hoy' }, icon('back'), 'Salir'),
       h('span', { class: 'step', text: (s.fresh ? 'Repaso de lo nuevo · ' : s.label ? s.label + ' · ' : '') + 'quedan ' + s.queue.length }),
       simpleToggle(),
-      s.combo >= 3 ? h('span', { class: 'combo', title: 'Aciertos seguidos', text: '×' + s.combo }) : null,
+      s.combo >= 3 ? h('span', { class: 'combo', title: '连对 lián duì: ' + tr('aciertos seguidos', 'correct in a row'), text: '×' + s.combo }) : null,
       s.undo ? h('button', { class: 'btn btn-quiet undo', type: 'button', title: 'Volver a la ficha anterior para cambiar la nota (tecla Z)', onclick: undoGrade },
         icon('undo'), h('span', { class: 'undo-label', text: 'Volver' })) : null),
     h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Avance del repaso', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(s.done) },
@@ -2078,16 +2093,22 @@ function viewSummary() {
   const run = g.run;
   const news = celebrate(g);
   const perfect = !s.again && s.done >= 5;
+  // el titular, en chino y pinyin arriba y traducido abajo
+  const cheer = news.level ? [cnNum(news.level) + '级！', pyNum(news.level) + ' jí!', tr('¡Nivel ' + news.level + '!', 'Level ' + news.level + '!')]
+    : s.fresh ? ['学会了！', 'Xuéhuì le!', tr('Ya son tuyos', 'They’re yours now')]
+      : perfect ? ['全对！', 'Quán duì!', tr('¡Sesión perfecta!', 'Perfect session!')]
+        : ['完成了！', 'Wánchéng le!', tr('Sesión terminada', 'Session complete')];
   return [h('section', { class: 'panel summary' },
     news.level || news.medals.length || perfect || news.evolved ? confetti() : null,
     h('div', { class: 'summary-top' + (news.evolved ? ' evolved' : '') }, mascotEl(g, { mood: 'proud', size: news.evolved ? 84 : 76 }),
-      h('span', { class: 'stamp', lang: 'zh-Hans', 'aria-hidden': 'true', title: news.level || perfect ? '棒 bàng: ¡genial!' : '好 hǎo: bien', text: news.level || perfect ? '棒' : '好' })),
-    h('h1', { text: news.level ? '¡Nivel ' + news.level + '!' : s.fresh ? 'Ya son tuyos' : perfect ? '¡Sesión perfecta!' : 'Sesión terminada' }),
+      h('span', { class: 'stamp', lang: 'zh-Hans', 'aria-hidden': 'true', title: news.level || perfect ? '棒 bàng: ' + tr('¡genial!', 'great!') : '好 hǎo: ' + tr('bien', 'good'), text: news.level || perfect ? '棒' : '好' }),
+      zhWord(cheer[0], cheer[1], null, 'cheer')),
+    h('h1', { text: cheer[2] }),
     h('p', { class: 'xp-gain' }, h('b', { text: '+' + fmt(Math.max(0, s.xp || 0)) + ' XP' }),
-      s.best >= 3 ? h('span', { text: ' · mejor racha ×' + s.best }) : null),
-    news.evolved ? h('p', { class: 'evolve-note' }, h('span', { text: '¡Tu ' + g.pet.def.food + ' creció! Ahora es' }), zhWord(news.evolved[1], news.evolved[2], news.evolved[3])) : null,
+      s.best >= 3 ? h('span', { title: '连对 lián duì: ' + tr('aciertos seguidos', 'correct in a row') }, ' · ', h('span', { lang: 'zh-Hans', text: '连对' }), ' lián duì ×' + s.best + ' · ' + tr('mejor racha', 'best streak')) : null),
+    news.evolved ? h('p', { class: 'evolve-note' }, zhWord('长大了！', 'Zhǎngdà le!', tr('¡Tu ' + g.pet.def.food + ' creció!', 'Your ' + g.pet.def.foodEn + ' grew!')), h('span', { 'aria-hidden': 'true', text: '→' }), zhWord(news.evolved[1], news.evolved[2], stageName(news.evolved))) : null,
     news.unlocked ? h('p', { class: 'evolve-note pet-new' }, mascotEl(g, { pet: news.unlocked.id, stage: 0, mood: 'happy', size: 44, still: true }),
-      h('span', { text: '¡Nuevo compañero!' }), zhWord(news.unlocked.zh, news.unlocked.py, 'un ' + news.unlocked.food), h('a', { href: '#perfil', text: 'Elegilo en Perfil' })) : null,
+      zhWord('新朋友！', 'Xīn péngyou!', tr('¡Nuevo compañero!', 'New friend!')), zhWord(news.unlocked.zh, news.unlocked.py, tr('un ' + news.unlocked.food, 'a ' + news.unlocked.foodEn)), h('a', { href: '#perfil', text: 'Elegilo en Perfil' })) : null,
     news.medals.length ? h('ul', { class: 'medals new' }, news.medals.map(m => medalEl(m, true))) : null,
     h('div', { class: 'tiles' },
       h('div', { class: 'tile' }, h('b', { text: fmt(s.done) }), h('span', { text: plural(s.done, 'ficha repasada', 'fichas repasadas') })),
@@ -2498,8 +2519,9 @@ function viewReglas() {
         ])),
       card('Medallas',
         h('ul', { class: 'medals rule-medals' }, MEDALS.map(m => h('li', { class: 'medal on' },
-          h('span', { class: 'medal-h', lang: 'zh-Hans', 'aria-hidden': 'true', text: m[0] }),
-          h('span', { class: 'medal-t' }, h('b', { text: m[1] }), h('br'), m[2])))),
+          h('span', { class: 'medal-h', lang: 'zh-Hans', text: m[0] }),
+          h('span', { class: 'medal-py', text: m[4] }),
+          h('span', { class: 'medal-t' }, h('b', { text: medalName(m) }), h('br'), medalHow(m))))),
         p('Se ganan solas: dependen de tu progreso. Las de racha, favoritos, meta del día y memoria de hierro siguen lo que tenés hoy; las demás no se pierden.')),
       card('Favoritos y repasos especiales',
         list([

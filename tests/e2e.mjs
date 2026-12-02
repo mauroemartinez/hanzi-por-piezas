@@ -113,7 +113,7 @@ async function repaso() {
   ok(glued <= 1, 'repaso: un ítem no queda pegado a sus piezas', glued);
   ok(await p.eval(`!!document.querySelector('.summary')`), 'termina en el resumen');
   ok(await p.eval(`document.querySelector('.summary h1').textContent`) === '¡Nivel 7!', 'juego: el resumen festeja el nivel nuevo', await p.eval(`document.querySelector('.summary h1').textContent`));
-  ok(await p.eval(`document.querySelector('.xp-gain').textContent`) === '+200 XP · mejor racha ×40', 'juego: XP ganada y mejor racha', await p.eval(`document.querySelector('.xp-gain').textContent`));
+  ok(await p.eval(`document.querySelector('.xp-gain').textContent`) === '+200 XP · 连对 lián duì ×40 · mejor racha', 'juego: XP ganada y mejor racha', await p.eval(`document.querySelector('.xp-gain').textContent`));
   ok(await p.eval(`[...document.querySelectorAll('.medals.new .medal-t')].map(e => e.textContent).join()`) === 'Meta cumplida', 'juego: medalla nueva por la meta del día', await p.eval(`[...document.querySelectorAll('.medals.new .medal-t')].map(e => e.textContent)`));
 
   const lastH = await p.eval(`HP.items[${seen[seen.length - 1] - 1}].h`);

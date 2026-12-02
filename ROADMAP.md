@@ -17,6 +17,9 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
   el progreso. Salir del ranking borra ese dato.
 - **Estilo**: papel navy, acento celeste y rojo de sello chino; títulos condensados
   en mayúsculas (Barlow Condensed), texto en IBM Plex Sans, etiquetas en IBM Plex Mono.
+- **Lo chino se lee en chino**: nombres, festejos y logros van en tres renglones:
+  caracteres arriba, pinyin abajo y después la traducción, en español o inglés según
+  el idioma elegido en Ajustes (`zhWord` y `tr` en `app/app.js`).
 - **Español latinoamericano**, con preferencia rioplatense (ver
   [la guía de traducción](docs/guia-de-traduccion.md)).
 
