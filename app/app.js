@@ -241,7 +241,7 @@ function searchTier(it, s) {
 // Hanzi Writer se pide aparte y sin frenar el arranque: si el CDN tarda o no hay
 // conexión, la página funciona igual y solo faltan la animación y la práctica.
 const hw = { state: 'loading', wait: null };
-hw.wait = (window.HanziWriter ? Promise.resolve() : loadJsFile(HW_URL))
+hw.wait = (window.HanziWriter ? Promise.resolve() : loadJsFile('vendor/hanzi-writer.min.js').catch(() => loadJsFile(HW_URL)))
   .then(() => !!window.HanziWriter, () => false)
   .then(ok => { hw.state = ok ? 'ready' : 'failed'; return ok; });
 
@@ -479,7 +479,7 @@ async function initTts(claude) {
     refreshAudioFlag();
   } catch (e) { /* sin voz de la plataforma */ }
 }
-function speak(text) {
+function speak(text, toggle) {
   syllablePlayer?.pause();
   if (audio.voice) {
     try {
@@ -494,13 +494,13 @@ function speak(text) {
   }
   const t = audio.tts;
   if (!t) return;
-  if (t.active()) { t.stop().catch(() => {}); return; }
+  if (toggle && t.active()) { t.stop().catch(() => {}); return; }
   t.speak(text, { language: 'zh-CN' }).catch(e => {
     if (e && (e.code === 'not_granted' || e.code === 'unavailable')) { audio.tts = null; refreshAudioFlag(); }
   });
 }
 function speakButton(text) {
-  return h('button', { class: 'btn btn-chip speak-btn', type: 'button', title: 'Escuchar', onclick: () => speak(text) },
+  return h('button', { class: 'btn btn-chip speak-btn', type: 'button', title: 'Escuchar', onclick: e => { speak(text, true); if (e.detail) e.currentTarget.blur(); } },   // con el mouse no se queda con el foco: Enter sigue siendo «Siguiente»
     icon('sound', 'ico-sound'), icon('stop', 'ico-stop'), h('span', { class: 'lbl', text: 'Escuchar' }));
 }
 
@@ -537,8 +537,9 @@ let meta = defaultMeta();
 let saveTimer = 0;
 
 const PET_IDS = ['jiao', 'bao', 'yuan', 'bing'];
+const DAYS_MAX = 4000;       // días de estudio que se recuerdan: más de diez años de racha
 function defaultMeta() {
-  return { v: 2, lang: 'es', script: 'simplified', newPerDay: 15, autoAudio: true, simple: false, pieces: true, write: false, day: '', newToday: 0, newUpdated: 0, days: [], favs: {}, pet: { on: 'jiao', since: 0, xp: {} }, resetAt: 0, updated: 0 };
+  return { v: 2, lang: 'es', script: 'simplified', newPerDay: 15, autoAudio: true, simple: false, pieces: true, write: false, day: '', newToday: 0, newUpdated: 0, days: [], favs: {}, pet: { on: 'jiao', since: 0, xp: {}, at: 0 }, resetAt: 0, updated: 0 };
 }
 function validRec(r) {
   return Array.isArray(r) && r.length >= 6 && r.length <= 7 && r.every(Number.isFinite)
@@ -559,7 +560,7 @@ function cleanMeta(input) {
   for (const k of ['autoAudio', 'simple', 'pieces', 'write']) if (typeof input[k] === 'boolean') out[k] = input[k];
   for (const k of ['v', 'newToday', 'newUpdated', 'resetAt', 'updated']) if (Number.isSafeInteger(input[k]) && input[k] >= 0) out[k] = input[k];
   if (validDay(input.day)) out.day = input.day;
-  if (Array.isArray(input.days)) out.days = [...new Set(input.days.filter(validDay))].sort().slice(-400);
+  if (Array.isArray(input.days)) out.days = [...new Set(input.days.filter(validDay))].sort().slice(-DAYS_MAX);
   if (isObject(input.favs)) {
     out.favs = {};
     for (const [hz, r] of Object.entries(input.favs)) {
@@ -570,7 +571,7 @@ function cleanMeta(input) {
   if (isObject(pet) && PET_IDS.includes(pet.on) && Number.isSafeInteger(pet.since) && pet.since >= 0 && isObject(pet.xp)) {
     const xp = {};
     for (const id of PET_IDS) if (Number.isSafeInteger(pet.xp[id]) && pet.xp[id] > 0) xp[id] = pet.xp[id];
-    out.pet = { on: pet.on, since: pet.since, xp };
+    out.pet = { on: pet.on, since: pet.since, xp, at: Number.isSafeInteger(pet.at) && pet.at >= 0 ? pet.at : 0 };
   }
   return out;
 }
@@ -606,7 +607,7 @@ function setCard(hz, rec) {
   const stamp = Math.max(Date.now(), cards[hz] ? editedAt(cards[hz]) + 1 : 0, editedAt(rec));
   cards[hz] = [...rec.slice(0, 6), stamp]; saveSoon(); markDirty(hz);
 }
-const SETTINGS = ['lang', 'script', 'newPerDay', 'autoAudio', 'simple', 'pieces', 'write', 'pet'];
+const SETTINGS = ['lang', 'script', 'newPerDay', 'autoAudio', 'simple', 'pieces', 'write'];
 
 // Dos copias del progreso (la de la cuenta, o la que guardó otra pestaña) se combinan siempre
 // igual: gana la ficha editada más tarde y no sobrevive nada anterior al último reinicio.
@@ -645,7 +646,7 @@ function mergeMeta(their) {
     ahead = true;
   }
   const theirs = sameReset && Array.isArray(their.days) ? their.days : [];
-  const union = [...new Set([...meta.days, ...theirs])].sort().slice(-400);
+  const union = [...new Set([...meta.days, ...theirs])].sort().slice(-DAYS_MAX);
   if (union.length !== theirs.length) ahead = true;
   if (union.join() !== meta.days.join()) { meta.days = union; changed = true; }
   if (!meta.favs || typeof meta.favs !== 'object') meta.favs = {};
@@ -659,6 +660,17 @@ function mergeMeta(their) {
   for (const k in meta.favs) { const r = theirFavs[k]; if (!Array.isArray(r) || meta.favs[k][1] > r[1]) ahead = true; }
   const theirNew = their.newToday || 0;
   if (!sameReset) return [changed, true];
+  // Compañeros: de lo que juntó cada uno queda lo más alto, y con quién se estudia lo decide el último cambio.
+  if (their.pet) {
+    const mine = meta.pet;
+    for (const id of PET_IDS) {
+      const a = mine.xp[id] || 0;
+      const b = their.pet.xp[id] || 0;
+      if (b > a) { mine.xp[id] = b; changed = true; } else if (a > b) ahead = true;
+    }
+    if (their.pet.at > mine.at) { mine.on = their.pet.on; mine.since = their.pet.since; mine.at = their.pet.at; changed = true; }
+    else if (mine.at > their.pet.at) ahead = true;
+  } else if (meta.pet.at) ahead = true;
   if (their.day === meta.day) {
     const revision = their.newUpdated || 0;
     if (revision > meta.newUpdated || (revision === meta.newUpdated && theirNew > meta.newToday)) {
@@ -694,6 +706,8 @@ function adoptStored() {
 }
 // Los ajustes llevan fecha (gana el más nuevo); los contadores del día se combinan aparte.
 function touchMeta() { meta.updated = Date.now(); saveSoon(); sync.metaDirty = true; flushSoon(); }
+// Días, favoritos y compañeros se combinan solos: alcanza con guardar y avisar, sin fecha.
+function touchShared() { saveSoon(); sync.metaDirty = true; flushSoon(); }
 function touchCounters() { meta.newUpdated = Math.max(Date.now(), meta.newUpdated + 1); saveSoon(); sync.metaDirty = true; flushSoon(); }
 const unseen = it => { const c = cards[it.h]; return !c || c[4] < 0; };
 
@@ -709,14 +723,15 @@ function dayStart(ts) {
 }
 function rollDay() {
   const k = dayKey();
-  if (meta.day !== k) { meta.day = k; meta.newToday = 0; touchCounters(); }
+  // Un día nuevo arranca en cero y sin fecha: si otro dispositivo ya aprendió hoy, vale su cuenta.
+  if (meta.day !== k) { meta.day = k; meta.newToday = 0; meta.newUpdated = 0; touchShared(); }
 }
 function markStudied() {
   const k = dayKey();
   if (!meta.days.includes(k)) {
     meta.days.push(k);
-    if (meta.days.length > 400) meta.days.shift();
-    touchCounters();
+    if (meta.days.length > DAYS_MAX) meta.days.shift();
+    touchShared();
   }
 }
 // Racha con días de descanso: cada 3 días estudiados se gana 1 (se juntan hasta 3).
@@ -811,7 +826,7 @@ function shortInterval(ts, now) {
 // ============ sincronización con la cuenta (solo en la página publicada) ============
 // Cada persona guarda su progreso en data/users/<id>/: 64 documentos «cXX» con las
 // fichas y uno «meta» con los ajustes. Gana siempre la ficha editada más tarde.
-const sync = { col: null, known: new Set(), dirty: new Map(), metaDirty: false, state: 'local', busy: false, timer: 0, hiddenAt: 0, retries: 0 };
+const sync = { col: null, ready: false, known: new Set(), dirty: new Map(), metaDirty: false, state: 'local', busy: false, timer: 0, hiddenAt: 0, retries: 0 };
 const SYNC_TEXT = {
   local: 'El progreso se guarda en este navegador.',
   syncing: 'Sincronizando con tu cuenta…',
@@ -852,7 +867,8 @@ function flushSoon() {
   sync.timer = setTimeout(flush, 1500);
 }
 async function flush() {
-  if (!sync.col || sync.busy) return;
+  // Sin una lectura completa no se sabe qué hay en la cuenta: subir ahora podría pisarlo.
+  if (!sync.col || sync.busy || !sync.ready) return;
   sync.busy = true;
   try {
     while (sync.metaDirty || sync.dirty.size) {
@@ -920,6 +936,7 @@ async function pull() {
     }
     if (meta.resetAt !== resetAt) { meta.resetAt = resetAt; sync.metaDirty = true; }
     if (changed) { saveNow(); if (!session) render(true); }
+    sync.ready = true;
     await flush();
     if (sync.state === 'syncing') setSyncState('ok');
   } catch (e) {
@@ -1288,7 +1305,8 @@ function choosePet(id) {
   p.xp = Object.assign({}, p.xp, { [p.on]: petXp(p.on, xp) });
   p.on = id;
   p.since = xp;
-  touchMeta();
+  p.at = Date.now();
+  touchShared();
 }
 function mascotMood(g) {
   if (g.st.today >= g.goal) return 'proud';
@@ -1775,7 +1793,7 @@ const isFav = hz => !!(meta.favs && meta.favs[hz] && meta.favs[hz][0] === 1);
 function toggleFav(hz) {
   if (!meta.favs) meta.favs = {};
   meta.favs[hz] = [isFav(hz) ? 0 : 1, Date.now()];
-  touchCounters();
+  touchShared();
   return isFav(hz);
 }
 function starButton(it) {
@@ -1816,7 +1834,7 @@ function swipeable(card, sides) {
   const stamp = h('div', { class: 'swipe-stamp', 'aria-hidden': 'true' });
   card.classList.add('swipe');
   card.append(stamp);
-  let id = null, x0 = 0, y0 = 0, dx = 0, drag = false;
+  let id = null, x0 = 0, y0 = 0, dx = 0, drag = false, dragged = 0;
   const reset = () => { card.style.transform = ''; card.classList.remove('dragging'); stamp.className = 'swipe-stamp'; stamp.style.opacity = ''; };
   card.addEventListener('pointerdown', e => {
     if (e.button !== 0 || e.target.closest('button, a, input, select, textarea, .hw')) return;
@@ -1843,6 +1861,8 @@ function swipeable(card, sides) {
     if (e.pointerId !== id) return;
     id = null;
     if (!drag) return;
+    drag = false;
+    dragged = Date.now();
     const side = dx > 0 ? sides.right : sides.left;
     if (!side || Math.abs(dx) < Math.min(110, card.clientWidth * 0.28)) { reset(); return; }
     card.classList.remove('dragging');
@@ -1850,9 +1870,9 @@ function swipeable(card, sides) {
     card.style.transform = 'translateX(' + (dx > 0 ? '' : '-') + '120vw) rotate(' + (dx > 0 ? 18 : -18) + 'deg)';
     setTimeout(side.run, reducedMotion() ? 0 : 170);
   });
-  card.addEventListener('pointercancel', e => { if (e.pointerId === id) { id = null; reset(); } });
+  card.addEventListener('pointercancel', e => { if (e.pointerId === id) { id = null; drag = false; reset(); } });
   // tras arrastrar no se dispara el clic de la tarjeta
-  card.addEventListener('click', e => { if (drag) { e.stopPropagation(); e.preventDefault(); drag = false; } }, true);
+  card.addEventListener('click', e => { if (Date.now() - dragged < 350) { e.stopPropagation(); e.preventDefault(); dragged = 0; } }, true);
   return card;
 }
 
@@ -1861,7 +1881,7 @@ function startLearn() {
   rollDay();
   const left = Math.max(0, meta.newPerDay - meta.newToday);
   const batch = nextNew(Math.min(BATCH, left || BATCH));
-  session = batch.length ? { type: 'learn', batch, idx: 0, learned: [], skipped: 0, hist: [] } : null;
+  session = batch.length ? { type: 'learn', batch, idx: 0, learned: [], skipped: 0, hist: [], xp0: stats().xp } : null;
 }
 function learnStep(known) {
   const s = session;
@@ -1869,8 +1889,11 @@ function learnStep(known) {
   const it = s.batch[s.idx];
   const now = Date.now();
   // lo necesario para volver a esta ficha y deshacer lo que se eligió
-  s.hist.push({ idx: s.idx, h: it.h, rec: cards[it.h] ? cards[it.h].slice() : null, known, batchLen: s.batch.length, skipped: s.skipped, newToday: meta.newToday });
-  if (known) {
+  const already = !unseen(it);              // llegó aprendida mientras tanto: se deja como está
+  s.hist.push({ idx: s.idx, h: it.h, rec: cards[it.h] ? cards[it.h].slice() : null, known, already, batchLen: s.batch.length, skipped: s.skipped, newToday: meta.newToday });
+  if (already) {
+    /* nada que guardar */
+  } else if (known) {
     setCard(it.h, knownRec(now));
     if (s.skipped < 30) {                       // lo ya sabido no cuenta: entra otro en su lugar
       const extra = nextNew(1, s.batch[s.batch.length - 1].i)[0];
@@ -1886,7 +1909,7 @@ function learnStep(known) {
   s.idx++;
   if (s.idx < s.batch.length) { render(); return; }
   if (s.learned.length) {
-    session = newReview(s.learned, true);
+    session = newReview(s.learned, true, '', s.xp0);
     if (current === 'repasar') render(); else location.hash = 'repasar';
   } else {
     location.hash = 'hoy';
@@ -1897,8 +1920,8 @@ function learnBack() {
   const s = session;
   if (!s || s.type !== 'learn' || !s.hist || !s.hist.length) return;
   const u = s.hist.pop();
-  setCard(u.h, u.rec || [0, 0, 0, Date.now(), -1, 0]);   // sin ficha previa: vuelve a «sin aprender»
-  if (!u.known) { s.learned.pop(); meta.newToday = u.newToday; touchCounters(); }
+  if (!u.already) setCard(u.h, u.rec || [0, 0, 0, Date.now(), -1, 0]);   // sin ficha previa: vuelve a «sin aprender»
+  if (!u.known && !u.already) { s.learned.pop(); meta.newToday = u.newToday; touchCounters(); }
   s.batch.length = u.batchLen;
   s.skipped = u.skipped;
   s.idx = u.idx;
@@ -1932,8 +1955,8 @@ function viewLearn() {
 }
 
 // ============ vista: Repasar ============
-function newReview(items, fresh, label) {
-  return { type: 'review', queue: items.slice(0, 100), more: Math.max(0, items.length - 100), fresh, label: label || '', done: 0, again: 0, revealed: false, mistakes: null, undo: null, combo: 0, best: 0, xp0: stats().xp };
+function newReview(items, fresh, label, xp0) {
+  return { type: 'review', queue: items.slice(0, 100), more: Math.max(0, items.length - 100), fresh, label: label || '', done: 0, again: 0, revealed: false, mistakes: null, undo: null, combo: 0, best: 0, xp0: xp0 ?? stats().xp };
 }
 function startReview() {
   const due = dueItems();
@@ -1984,6 +2007,7 @@ function undoGrade() {
   s.mistakes = u.mistakes;
   s.revealed = true;
   session = s;
+  celebrate(gameState());                    // lo ya festejado se recalcula sin esa nota
   render();
 }
 function viewReview() {
@@ -2273,7 +2297,7 @@ function viewAjustes() {
       if (!cards[k] || editedAt(r) > editedAt(cards[k])) { setCard(k, r); n++; }
     }
     // Una copia restaura fichas explícitamente; no ejecuta el reinicio del dispositivo de origen.
-    if (isObject(data.meta)) { mergeMeta({ ...data.meta, resetAt: meta.resetAt }); touchCounters(); }
+    if (isObject(data.meta)) { mergeMeta({ ...data.meta, resetAt: meta.resetAt }); touchShared(); }
     const saved = saveNow();
     lang.value = meta.lang; script.value = meta.script; perDay.value = String(meta.newPerDay);
     for (const [id, key] of [['set-pieces', 'pieces'], ['set-write', 'write'], ['set-simple', 'simple'], ['set-audio', 'autoAudio']]) $('#' + id).checked = meta[key];
@@ -2327,6 +2351,7 @@ function viewAjustes() {
   // sin conexión
   const offMsg = h('span', { class: 'small muted', role: 'status' });
   const offBtn = h('button', { class: 'btn btn-chip', type: 'button', text: 'Guardar todos los trazos', onclick: async () => {
+    if (!navigator.serviceWorker.controller) { offMsg.textContent = 'Recargá la página una vez y probá de nuevo.'; return; }
     const urls = allShardUrls();
     let done = 0;
     let failed = 0;
@@ -2475,7 +2500,7 @@ function viewReglas() {
         h('ul', { class: 'medals rule-medals' }, MEDALS.map(m => h('li', { class: 'medal on' },
           h('span', { class: 'medal-h', lang: 'zh-Hans', 'aria-hidden': 'true', text: m[0] }),
           h('span', { class: 'medal-t' }, h('b', { text: m[1] }), h('br'), m[2])))),
-        p('Se ganan solas: dependen de tu progreso. Las de racha y la de favoritos siguen lo que tenés hoy; las demás no se pierden.')),
+        p('Se ganan solas: dependen de tu progreso. Las de racha, favoritos, meta del día y memoria de hierro siguen lo que tenés hoy; las demás no se pierden.')),
       card('Favoritos y repasos especiales',
         list([
           'La estrella ☆ de cada ficha la marca como favorita.',
@@ -2607,7 +2632,8 @@ document.addEventListener('keydown', e => {
     else if (session.type === 'learn') { e.preventDefault(); learnBack(); }
     return;
   }
-  if (e.ctrlKey || e.metaKey || (tag && /^(BUTTON|A)$/.test(tag))) return;
+  if (e.ctrlKey || e.metaKey || e.repeat) return;
+  if (tag && /^(BUTTON|A)$/.test(tag) && (e.key === 'Enter' || e.key === ' ')) return;   // Enter y espacio son del botón enfocado
   if ((e.key === 'f' || e.key === 'F') && (session.type === 'learn' || (session.type === 'review' && session.revealed))) {
     const star = document.querySelector('main .star');
     if (star) { e.preventDefault(); star.click(); }
@@ -2621,8 +2647,9 @@ window.addEventListener('pagehide', savePending);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { savePending(); sync.hiddenAt = Date.now(); if (sync.col) flush(); return; }
   adoptStored();
-  if (sync.col && sync.hiddenAt && Date.now() - sync.hiddenAt > 300000) pull();
+  if (sync.col && (!sync.ready || (sync.hiddenAt && Date.now() - sync.hiddenAt > 300000))) { sync.retries = 0; pull(); }
 });
+window.addEventListener('online', () => { if (sync.col) { sync.retries = 0; pull(); } });
 let adoptTimer = 0;
 window.addEventListener('storage', e => {
   if (e.key !== LS_CARDS && e.key !== LS_META) return;

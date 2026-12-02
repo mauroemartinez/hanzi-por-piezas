@@ -160,7 +160,7 @@ node tests/e2e.mjs copias deshacerSincronizado
 Si los puertos están ocupados, usá `HP_TEST_PORT` y `HP_CDP_PORT`. Las pruebas
 se niegan a reutilizar otro servidor o navegador. El workflow
 `.github/workflows/tests.yml` ejecuta los controles en cada pull request y push
-a `main`; la prueba de escritura necesita acceso al CDN de Hanzi Writer.
+a `main`. Hanzi Writer va incluido en `app/vendor/`, así que las pruebas no dependen del CDN.
 
 ### Compatibilidad del progreso
 

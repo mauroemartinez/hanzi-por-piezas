@@ -52,9 +52,7 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 - [ ] **Más traducción**: HSK 5, 6, 7-9 y Extra siguen en inglés.
 - [ ] **Más compañeros**: después de 饼饼, otros platos (粽子, 馒头…) con sus cinco formas.
 - [ ] Una onda todavía más china, sin perder la base del estilo.
-- [ ] **Sin conexión, lo que falta**: la animación y la práctica de trazos dependen de
-      Hanzi Writer, que hoy se baja de un CDN; habría que incluirlo en la app. Las
-      sílabas grabadas tampoco suenan sin red.
+- [ ] **Sin conexión, lo que falta**: las sílabas grabadas no suenan sin red.
 - [ ] **Minijuegos**: armar el carácter con sus piezas, emparejar hanzi y significado.
 
 ## Hecho
@@ -85,7 +83,8 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
   arriba y el pinyin abajo.
 - Voz y velocidad de la pronunciación a elección en Ajustes (se guardan por dispositivo).
 - Se puede instalar como app y abrir sin conexión (`app/sw.js`: con red siempre pide
-  lo nuevo; sin red usa la última copia). En Ajustes se guardan todos los trazos.
+  lo nuevo; sin red usa la última copia). En Ajustes se guardan todos los trazos, y
+  Hanzi Writer va incluido en la app para animar y practicar sin red.
 - Búsqueda por pinyin con tonos en número (`hao3`).
 - Copia del progreso como archivo y varias pestañas a la vez sin pisarse.
 - Estilo Globalaize, tablero de dos columnas en la compu y barra de pestañas en el celu.

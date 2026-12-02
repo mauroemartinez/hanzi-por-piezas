@@ -4,7 +4,7 @@
 // Solo se ocupa de los archivos de la app: fuentes, audio y servicios externos van por su cuenta.
 const CACHE = 'hp-v1';
 const CORE = ['./', 'styles.css', 'app.js', 'data.js', 'es.js', 'frases.js', 'pinyin.js', 'grammar.js',
-  'community-config.js', 'community.js', 'manifest.webmanifest', 'icon-192.png'];
+  'community-config.js', 'community.js', 'vendor/hanzi-writer.min.js', 'manifest.webmanifest', 'icon-192.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
