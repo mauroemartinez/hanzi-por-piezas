@@ -1,0 +1,23 @@
+name: Proponer una idea
+description: Una función nueva o una mejora. Fijate antes si ya está en el ROADMAP.
+labels: [idea]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: ¿Qué querés poder hacer?
+      description: Contá la situación en la que lo necesitás, más que la solución.
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: ¿Cómo te lo imaginás?
+      description: Opcional. Recordá que el estudio tiene que entrar en una sola pantalla.
+  - type: checkboxes
+    id: ayuda
+    attributes:
+      label: ¿Te gustaría ayudar a hacerlo?
+      options:
+        - label: Puedo aportar contenido (traducciones, ejemplos, frases)
+        - label: Puedo programarlo

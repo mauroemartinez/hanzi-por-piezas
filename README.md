@@ -6,6 +6,8 @@ Dentro de cada nivel, la lista sigue el orden de frecuencia.
 
 Autor: [github.com/mauroemartinez](https://github.com/mauroemartinez)
 
+**Usala:** <https://mauroemartinez.github.io/hanzi-por-piezas/> · **Sumate:** [cómo colaborar](CONTRIBUTING.md) · **Qué viene:** [ROADMAP](ROADMAP.md) · **Cómo está hecha:** [mapa del código](docs/arquitectura.md)
+
 ## Qué tiene
 
 - **13.141 ítems en orden de estudio**: las palabras del HSK 3.0 (temario 2026,
@@ -34,6 +36,11 @@ Autor: [github.com/mauroemartinez](https://github.com/mauroemartinez)
   estudiás, cambia de humor según el día y te habla en chino si lo tocás. Cuando
   llega a su última forma se suman 小包 (bao), 圆圆 (tangyuan) y 饼饼 (pastel de
   luna), cada uno con su propio nivel.
+- **Juegos**: 配对 Parejas (unir cada carácter con su significado) y 拼字 Armar
+  (elegir las piezas que forman un carácter). Son práctica libre con lo que ya
+  aprendiste: no cambian los repasos ni la racha.
+- **Lo chino se lee en chino**: nombres, festejos y medallas van con los
+  caracteres arriba, el pinyin abajo y la traducción en español o inglés.
 - **Sin conexión y como app**: la página queda guardada en el dispositivo y se
   puede instalar desde el navegador. En Ajustes se pueden guardar todos los
   trazos y elegir la voz y la velocidad de la pronunciación.
@@ -77,8 +84,10 @@ En VS Code, con el servidor prendido, abrir `.vscode/vista-previa.html` muestra
 la página en el navegador integrado del editor (lo configura
 `.vscode/settings.json`).
 
-Las tipografías y la biblioteca de animación de trazos se cargan de internet;
-sin conexión la página funciona igual, sin animación ni práctica de trazos.
+La página publicada se puede instalar desde el navegador y funciona sin
+conexión: guarda una copia de sí misma, y en Ajustes se pueden bajar todos los
+trazos. Las tipografías y las sílabas grabadas sí se piden a internet; sin
+conexión se usan las letras del sistema y la voz del dispositivo.
 
 ## Cómo se arma el orden
 
@@ -182,6 +191,29 @@ estudio. Desde Perfil se puede actualizar o retirar el puntaje. La sesión queda
 en ese navegador: si borrás sus datos, perdés acceso a esa entrada. Antes de
 abrir el ranking a una audiencia grande, evaluá los límites de alta y la
 protección contra bots de Supabase; este cliente todavía no integra CAPTCHA.
+
+## Cómo apoyar el proyecto
+
+Hanzi por piezas es libre, gratis y sin publicidad. Se puede ayudar de muchas
+maneras, con o sin saber programar:
+
+- **Reportar un error** o una traducción rara: desde Ajustes o desde cualquier
+  ficha, o con un [issue](https://github.com/mauroemartinez/hanzi-por-piezas/issues/new/choose).
+- **Traducir** lo que falta (HSK 5 en adelante), **escribir oraciones de
+  ejemplo** o **sumar frases hechas**: son archivos de texto en `build/`.
+- **Programar** algo del [ROADMAP](ROADMAP.md) o arreglar un error.
+- **Compartirla** y dejarle una estrella al repositorio.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explica todo paso a paso, incluido cómo
+mandar tu primer pull request. Documentación:
+
+| Documento | Para qué |
+|---|---|
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Cómo colaborar: issues, contenido, código y pull requests |
+| [ROADMAP.md](ROADMAP.md) | Reglas de diseño, lo pendiente y lo hecho |
+| [docs/arquitectura.md](docs/arquitectura.md) | Mapa del código, qué se guarda y recetas para cambios comunes |
+| [docs/guia-de-traduccion.md](docs/guia-de-traduccion.md) | Criterios para traducir al español |
+| [supabase/README.md](supabase/README.md) | Cómo crear el proyecto del ranking y del guardado en la nube |
 
 ## Datos de terceros y licencias
 
