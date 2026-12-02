@@ -771,6 +771,8 @@ async function frasesYCalendario() {
 async function mascota() {
   console.log('\n# Mascota');
   const p = await desktop();
+  await p.storage(`localStorage.clear()`);
+  ok(await p.eval(`!!document.querySelector('#hero .hero-mascot .mascot[data-stage="0"]')`), 'la portada presenta al dumpling como bolita de masa');
   // 120 fichas con 4 repasos: 3.600 XP → nivel 11 (forma «Al vapor»), y hoy no estudió.
   await p.goto(BASE);
   const hz = await p.eval(`JSON.stringify(HP.items.slice(0, 120).map(i => i.h))`);
@@ -786,6 +788,11 @@ async function mascota() {
   ok(m && m.stage === '3' && m.mood === 'sleepy' && m.steam && m.zzz, 'el dumpling crece con el nivel y tiene sueño si hoy no estudiaste', m);
   await p.click('.player .mascot');
   ok(await until(() => p.eval(`document.querySelector('.player .mascot').classList.contains('talking') && document.querySelector('.player .m-say b').textContent.length > 0`), true), 'al tocarlo salta y habla en chino');
+  await p.eval(`location.hash = '#perfil'`);
+  await p.waitFor(`document.querySelector('.mascot-card')`);
+  await p.eval(`location.hash = '#reglas'`);
+  await p.waitFor(`document.querySelector('.rules')`);
+  ok(await p.eval(`/Tu dumpling/.test(document.querySelector('.rules').textContent) && /Dorado 锅贴 \\(nivel 15\\)/.test(document.querySelector('.rules').textContent)`), 'Reglas explica cómo crece el dumpling');
   await p.eval(`location.hash = '#perfil'`);
   await p.waitFor(`document.querySelector('.mascot-card')`);
   ok(await p.eval(`document.querySelectorAll('.mascot-steps li').length === 5 && document.querySelectorAll('.mascot-steps li.got').length === 4 &&
