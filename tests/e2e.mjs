@@ -767,10 +767,37 @@ async function frasesYCalendario() {
   await p.close();
 }
 
+// ===================================================================== mascota
+async function mascota() {
+  console.log('\n# Mascota');
+  const p = await desktop();
+  // 120 fichas con 4 repasos: 3.600 XP → nivel 11 (forma «Al vapor»), y hoy no estudió.
+  await p.goto(BASE);
+  const hz = await p.eval(`JSON.stringify(HP.items.slice(0, 120).map(i => i.h))`);
+  await p.storage(`(() => {
+    const now = Date.now();
+    const cards = {};
+    ${hz}.forEach(h => cards[h] = [20, 5, now + 9 * ${DAY}, now - 2 * ${DAY}, 4, 0]);
+    localStorage.clear();
+    localStorage.setItem('hp1.cards', JSON.stringify(cards));
+    localStorage.setItem('hp1.meta', JSON.stringify({ v: 2, autoAudio: false }));
+  })()`);
+  const m = await p.eval(`(() => { const b = document.querySelector('.player .mascot'); return b && { stage: b.dataset.stage, mood: b.dataset.mood, steam: !!b.querySelector('.m-steam'), zzz: !!b.querySelector('.m-zzz') }; })()`);
+  ok(m && m.stage === '3' && m.mood === 'sleepy' && m.steam && m.zzz, 'el dumpling crece con el nivel y tiene sueño si hoy no estudiaste', m);
+  await p.click('.player .mascot');
+  ok(await until(() => p.eval(`document.querySelector('.player .mascot').classList.contains('talking') && document.querySelector('.player .m-say b').textContent.length > 0`), true), 'al tocarlo salta y habla en chino');
+  await p.eval(`location.hash = '#perfil'`);
+  await p.waitFor(`document.querySelector('.mascot-card')`);
+  ok(await p.eval(`document.querySelectorAll('.mascot-steps li').length === 5 && document.querySelectorAll('.mascot-steps li.got').length === 4 &&
+    /nivel 15/.test(document.querySelector('.mascot-card').textContent)`), 'Perfil muestra las cinco formas y cuándo llega la próxima');
+  consoleErrors.push(...p.logs);
+  await p.close();
+}
+
 // =====================================================================
 let crashed = null;
 try {
-  const parts = [busqueda, repaso, racha, favoritos, volver, pantalla, tradicional, escritura, pestanas, copias, deshacerSincronizado, sinConexion, perfilYGramatica, frasesYCalendario];
+  const parts = [busqueda, repaso, racha, favoritos, volver, pantalla, tradicional, escritura, pestanas, copias, deshacerSincronizado, sinConexion, perfilYGramatica, frasesYCalendario, mascota];
   const names = process.argv.slice(2);
   if (names.some(name => !parts.some(part => part.name === name))) throw new Error('Sección desconocida. Opciones: ' + parts.map(p => p.name).join(', '));
   await start();

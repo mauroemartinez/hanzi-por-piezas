@@ -30,6 +30,8 @@ Autor: [github.com/mauroemartinez](https://github.com/mauroemartinez)
 - **Reglas**: una sección explica todo en detalle, de los repasos a las rachas.
 - **Frases y refranes** (desde Lista o desde la «Frase del día»): chengyu,
   refranes y deseos con su historia. Se marcan cuando ya sabés sus caracteres.
+- **Mascota**: 小饺, un dumpling que crece con tu nivel en cinco formas, cambia de
+  humor según lo que estudiaste hoy y te habla en chino si lo tocás.
 - **Perfil**: XP, fichas, medallas y un calendario de racha con 火 (estudiaste) y
   冰 (día de descanso). La comunidad
   y el ranking por XP quedan disponibles cuando se conecte un Supabase propio.

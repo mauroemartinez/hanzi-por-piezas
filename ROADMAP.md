@@ -50,7 +50,9 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
       ejemplo de uso para cada una y sumar más: la lista trae 497 palabras de
       cuatro caracteres (142 marcadas como frase hecha).
 - [ ] **Más traducción**: HSK 5, 6, 7-9 y Extra siguen en inglés.
-- [ ] **Mascota** y una onda todavía más china, sin perder la base del estilo.
+- [ ] **Más mascotas para elegir**: además del dumpling, 包子 (bao), 汤圆 (tangyuan) o
+      月饼 (pastel de luna), cada una con sus formas. Elegirla desde Ajustes.
+- [ ] Una onda todavía más china, sin perder la base del estilo.
 - [ ] **Minijuegos**: armar el carácter con sus piezas, emparejar hanzi y significado.
 
 ## Hecho
@@ -71,6 +73,9 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 - Calendario de racha en Perfil: 火 los días estudiados y 冰 los que cubrió un
   día de descanso.
 - Oraciones de ejemplo en el detalle de 79 fichas del HSK 1.
+- Mascota 小饺 (Xiǎo Jiǎo), un dumpling que crece con tu nivel (masa, chiquito,
+  dumpling, al vapor y dorado), tiene sueño si no estudiaste, se pone orgulloso
+  cuando cumplís la meta y al tocarlo te habla en chino.
 - Búsqueda por pinyin con tonos en número (`hao3`).
 - Copia del progreso como archivo y varias pestañas a la vez sin pisarse.
 - Estilo Globalaize, tablero de dos columnas en la compu y barra de pestañas en el celu.
