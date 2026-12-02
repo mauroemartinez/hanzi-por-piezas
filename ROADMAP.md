@@ -75,7 +75,8 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 - Oraciones de ejemplo en el detalle de 79 fichas del HSK 1.
 - Mascota 小饺 (Xiǎo Jiǎo), un dumpling que crece con tu nivel (masa, chiquito,
   dumpling, al vapor y dorado), tiene sueño si no estudiaste, se pone orgulloso
-  cuando cumplís la meta y al tocarlo te habla en chino.
+  cuando cumplís la meta y al tocarlo te habla en chino. Saluda en la portada,
+  festeja cuando cambia de forma y Reglas explica cómo crece.
 - Búsqueda por pinyin con tonos en número (`hao3`).
 - Copia del progreso como archivo y varias pestañas a la vez sin pisarse.
 - Estilo Globalaize, tablero de dos columnas en la compu y barra de pestañas en el celu.

@@ -685,6 +685,11 @@ span.mascot { cursor: default; }
 .mascot .m-say span:last-child { color: var(--bg); font-weight: 400; }
 .mascot.talking .m-say { opacity: 1; transform: none; }
 .summary-top { display: flex; align-items: flex-end; gap: 14px; }
+.evolve-note { color: var(--ink); }
+.evolve-note b { color: var(--hard); }
+.hero-mascot { display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 8px; border: 1px dashed var(--line); border-radius: var(--r); max-width: 58ch; }
+.hero-mascot p { color: var(--ink-2); font-size: .92rem; }
+.hero-mascot p b { font-family: var(--font-kai); font-weight: 400; font-size: 1.15rem; color: var(--ink); }
 .mascot-card { overflow: visible; }
 .mascot-now { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
 .mascot-now > div { display: grid; gap: 6px; flex: 1 1 200px; }
@@ -697,6 +702,8 @@ span.mascot { cursor: default; }
   .mascot .m-figure { transform-box: view-box; transform-origin: 60px 98px; animation: m-breathe 3.4s var(--ease-in-out) infinite; }
   .mascot.jump .m-figure { animation: m-jump .62s var(--ease-out), m-breathe 3.4s var(--ease-in-out) .62s infinite; }
   .summary .mascot .m-figure { animation: m-jump .7s var(--ease-out) .35s backwards, m-breathe 3.4s var(--ease-in-out) 1.1s infinite; }
+  .summary-top.evolved .mascot .m-figure { animation: m-evolve 1.1s var(--ease-out) .3s backwards, m-breathe 3.4s var(--ease-in-out) 1.5s infinite; }
+  .evolve-note { animation: rise .35s var(--ease-out) .9s backwards; }
   .mascot .m-eyes { transform-box: view-box; transform-origin: 60px 70px; animation: m-blink 5.2s steps(1) infinite; }
   .m-steam path { animation: m-steam 2.6s ease-in-out infinite backwards; }
   .m-steam path:nth-child(2) { animation-delay: .8s; } .m-steam path:nth-child(3) { animation-delay: 1.6s; }
@@ -707,6 +714,8 @@ span.mascot { cursor: default; }
 }
 @keyframes m-breathe { 0%, 100% { transform: none; } 50% { transform: scale(1.025, .975); } }
 @keyframes m-jump { 0% { transform: none; } 18% { transform: scale(1.14, .84); } 48% { transform: translateY(-16px) scale(.93, 1.08); } 78% { transform: scale(1.07, .93); } 100% { transform: none; } }
+/* evolución: gira como un trompo, se achica y sale en su forma nueva */
+@keyframes m-evolve { 0% { transform: scale(.5); opacity: 0; } 30% { transform: scale(1.1, .9) rotate(-8deg); opacity: 1; } 50% { transform: scale(.9, 1.1) rotate(8deg); } 70% { transform: scale(1.08, .92) rotate(-3deg); } 100% { transform: none; } }
 @keyframes m-blink { 0%, 94%, 100% { transform: none; } 96% { transform: scaleY(.12); } }
 @keyframes m-steam { 0% { opacity: 0; transform: translateY(6px); } 40% { opacity: .6; } 100% { opacity: 0; transform: translateY(-8px); } }
 @keyframes m-zzz { 0% { opacity: 0; transform: translate(0, 4px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -10px); } }

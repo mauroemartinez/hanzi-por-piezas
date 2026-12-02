@@ -1178,9 +1178,10 @@ function gameState(st = stats()) {
 // Lo último que la persona ya vio: sirve para festejar solo lo que cambió.
 let shown = null;
 function celebrate(g) {
-  const news = { level: 0, medals: [] };
+  const news = { level: 0, medals: [], evolved: null };
   if (shown) {
     if (g.level > shown.level) news.level = g.level;
+    if (mascotStage(g.level) > mascotStage(shown.level)) news.evolved = MASCOT_STAGES[mascotStage(g.level)];
     g.medals.forEach((on, i) => { if (on && !shown.medals[i]) news.medals.push(MEDALS[i]); });
   }
   shown = { level: g.level, medals: g.medals.slice() };
@@ -1919,12 +1920,13 @@ function viewSummary() {
   const news = celebrate(g);
   const perfect = !s.again && s.done >= 5;
   return [h('section', { class: 'panel summary' },
-    news.level || news.medals.length || perfect ? confetti() : null,
-    h('div', { class: 'summary-top' }, mascotEl(g, { mood: 'proud', size: 76 }),
+    news.level || news.medals.length || perfect || news.evolved ? confetti() : null,
+    h('div', { class: 'summary-top' + (news.evolved ? ' evolved' : '') }, mascotEl(g, { mood: 'proud', size: news.evolved ? 84 : 76 }),
       h('span', { class: 'stamp', lang: 'zh-Hans', 'aria-hidden': 'true', title: news.level || perfect ? '棒 bàng: ¡genial!' : '好 hǎo: bien', text: news.level || perfect ? '棒' : '好' })),
     h('h1', { text: news.level ? '¡Nivel ' + news.level + '!' : s.fresh ? 'Ya son tuyos' : perfect ? '¡Sesión perfecta!' : 'Sesión terminada' }),
     h('p', { class: 'xp-gain' }, h('b', { text: '+' + fmt(Math.max(0, s.xp || 0)) + ' XP' }),
       s.best >= 3 ? h('span', { text: ' · mejor racha ×' + s.best }) : null),
+    news.evolved ? h('p', { class: 'evolve-note' }, '¡Tu dumpling creció! Ahora es ', h('b', { text: news.evolved[2] }), ' ', h('span', { lang: 'zh-Hans', text: news.evolved[1] }), '.') : null,
     news.medals.length ? h('ul', { class: 'medals new' }, news.medals.map(m => medalEl(m, true))) : null,
     h('div', { class: 'tiles' },
       h('div', { class: 'tile' }, h('b', { text: fmt(s.done) }), h('span', { text: plural(s.done, 'ficha repasada', 'fichas repasadas') })),
@@ -2276,6 +2278,13 @@ function viewReglas() {
           'En Perfil hay un calendario del mes: 火 (fuego) marca los días que estudiaste y 冰 (hielo) los que cubrió un día de descanso.',
           'Cuando se usa uno, «Hoy» te avisa.',
         ])),
+      card('Tu dumpling 小饺',
+        list([
+          [b('Crece con tu nivel: '), MASCOT_STAGES.map(([lv, zh, name]) => name + ' ' + zh + ' (nivel ' + lv + ')').join(', ') + '.'],
+          [b('Cambia de humor: '), 'tiene sueño si hoy no estudiaste, está contento cuando ya estudiaste y se pone orgulloso cuando cumplís la meta del día.'],
+          'Tocalo y te dice una frase en chino, con pinyin y traducción.',
+          'No se guarda nada aparte: todo sale de tu nivel y de lo que estudiaste hoy.',
+        ])),
       card('Medallas',
         h('ul', { class: 'medals rule-medals' }, MEDALS.map(m => h('li', { class: 'medal on' },
           h('span', { class: 'medal-h', lang: 'zh-Hans', 'aria-hidden': 'true', text: m[0] }),
@@ -2436,6 +2445,11 @@ window.addEventListener('storage', e => {
 });
 
 function upgradeHero() {
+  const text = HERO.querySelector('.hero-text');
+  if (text && !HERO.querySelector('.hero-mascot')) {
+    text.append(h('div', { class: 'hero-mascot' }, mascotEl(null, { stage: 0, mood: 'happy', size: 64 }),
+      h('p', {}, h('b', { lang: 'zh-Hans', text: '你好！' }), ' Soy 小饺, una bolita de masa. Si estudiás conmigo, me voy convirtiendo en dumpling.')));
+  }
   HERO.querySelectorAll('.cell[data-ch]').forEach(cell => {
     const ch = cell.dataset.ch;
     strokesFor(ch).then(d => {
