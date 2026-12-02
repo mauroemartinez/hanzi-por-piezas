@@ -4,16 +4,17 @@
   const { url, key } = window.HP_COMMUNITY || {};
   if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url || '') || !/^sb_publishable_[\w-]+$/.test(key || '')) return;
   const storageKey = 'hp1.community.' + url;
-  const stored = () => JSON.parse(localStorage.getItem(storageKey) || 'null');
+  // Una sesión guardada que ya no sirve (rota o vencida del lado del servidor) se descarta: si no, el ranking quedaría roto para siempre.
+  const stored = () => { try { return JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch (e) { localStorage.removeItem(storageKey); return null; } };
   let authPending;
 
   async function post(path, data = {}, token) {
     const headers = { apikey: key, 'Content-Type': 'application/json' };
     if (token) headers.Authorization = 'Bearer ' + token;
     const r = await fetch(url + path, {
-      method: 'POST', headers, body: JSON.stringify(data), signal: AbortSignal.timeout(10000),
+      method: 'POST', headers, body: JSON.stringify(data), signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined,
     });
-    if (!r.ok) throw new Error('Comunidad: HTTP ' + r.status);
+    if (!r.ok) throw Object.assign(new Error('Comunidad: HTTP ' + r.status), { status: r.status });
     return r.json();
   }
 
@@ -23,9 +24,16 @@
       const old = stored();
       if (!old && !create) return null;
       if (old?.expires_at > Date.now() / 1000 + 60) return old.access_token;
-      const next = old
-        ? await post('/auth/v1/token?grant_type=refresh_token', { refresh_token: old.refresh_token })
-        : await post('/auth/v1/signup', { data: {} });
+      let next = null;
+      if (old) {
+        try { next = await post('/auth/v1/token?grant_type=refresh_token', { refresh_token: old.refresh_token }); }
+        catch (e) {
+          if (!(e.status >= 400 && e.status < 500)) throw e;
+          localStorage.removeItem(storageKey);
+          if (!create) return null;
+        }
+      }
+      if (!next) next = await post('/auth/v1/signup', { data: {} });
       if (!next.access_token || !next.refresh_token) throw new Error('Sesión incompleta');
       localStorage.setItem(storageKey, JSON.stringify({
         access_token: next.access_token, refresh_token: next.refresh_token,

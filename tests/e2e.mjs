@@ -644,7 +644,7 @@ async function sinConexion() {
   await p.storage(`localStorage.clear()`);
   await p.clickText('Aprender 5 nuevos');
   await p.waitFor(`document.querySelector('main .glyph-svg')`);
-  ok(await p.eval(`!window.HanziWriter && !!document.querySelector('.reading')`), 'sin CDN, los trazos locales y el aprendizaje siguen disponibles');
+  ok(await until(() => p.eval(`typeof window.HanziWriter === 'function' && !!document.querySelector('.reading')`), true), 'sin CDN, el aprendizaje y la animación de trazos siguen disponibles');
   const saved = await p.eval(`navigator.serviceWorker.ready.then(() => caches.open('hp-v1')).then(c => Promise.all(['./', 'app.js', 'data.js', 'es.js', 'styles.css'].map(u => c.match(u)))).then(r => r.every(Boolean))`);
   ok(saved === true, 'la app guarda una copia de sí misma para abrir sin conexión', saved);
   await p.goto(BASE + '#ajustes');

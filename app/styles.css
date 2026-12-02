@@ -743,7 +743,7 @@ span.mascot { cursor: default; }
 .mascot-steps li.got { color: var(--ink); }
 .pets-title { margin-top: 6px; font-size: 1rem; }
 .pets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.pet { --lift: 3px; width: 100%; height: 100%; display: grid; justify-items: center; align-content: start; gap: 2px; padding: 8px 4px 10px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: .72rem; line-height: 1.25; text-align: center; cursor: pointer; box-shadow: 0 var(--lift) 0 var(--edge-ink); -webkit-tap-highlight-color: transparent; }
+.pet { --lift: 3px; width: 100%; height: 100%; display: grid; justify-items: center; align-content: start; gap: 2px; padding: 8px 4px 10px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: .78rem; line-height: 1.25; text-align: center; cursor: pointer; box-shadow: 0 var(--lift) 0 var(--edge-ink); -webkit-tap-highlight-color: transparent; }
 .pet .zw b { font-size: 1.2rem; }
 .pet > b.zw { font-size: 1.2rem; color: var(--ink-2); }
 .pet:not([disabled]):hover { border-color: var(--accent); }
