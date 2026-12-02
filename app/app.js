@@ -460,6 +460,7 @@ async function initTts(claude) {
   } catch (e) { /* sin voz de la plataforma */ }
 }
 function speak(text) {
+  syllablePlayer?.pause();
   if (audio.voice) {
     try {
       speechSynthesis.cancel();
@@ -481,6 +482,31 @@ function speak(text) {
 function speakButton(text) {
   return h('button', { class: 'btn btn-chip speak-btn', type: 'button', title: 'Escuchar', onclick: () => speak(text) },
     icon('sound', 'ico-sound'), icon('stop', 'ico-stop'), h('span', { class: 'lbl', text: 'Escuchar' }));
+}
+
+let syllablePlayer;
+const pinyinCatalog = window.HP_PINYIN;
+const syllables = pinyinCatalog?.index.split(' ').map(key => key.replace(/\d/g, '')).filter(key => key !== 'jv') || [];
+function playSyllable(key, tone, status) {
+  if (!syllables.includes(key) || tone < 1 || tone > 4) return;
+  syllablePlayer?.pause();
+  if (audio.voice) speechSynthesis.cancel();
+  const file = key === 'ju' && tone === 4 ? 'jv' : key;
+  const player = new Audio(pinyinCatalog.base + file + tone + '.mp3');
+  syllablePlayer = player;
+  status.textContent = '';
+  player.play().catch(() => {
+    if (syllablePlayer === player) status.textContent = 'No se pudo reproducir el audio. Probá de nuevo.';
+  });
+}
+
+function syllableOf(py) {
+  const spelling = py.toLowerCase().normalize('NFC').replace(/[üǖǘǚǜ]/g, 'v');
+  if (!/^[\p{L}\p{M}]+$/u.test(spelling)) return null;
+  const { letters, tones } = toneMap(py);
+  const tone = tones.find(Boolean);
+  const key = plain(spelling);
+  return tone && letters && syllables.includes(key) ? { key, tone } : null;
 }
 
 // ============ progreso (local) ============
@@ -678,7 +704,7 @@ function nextDayKey(k) {
 }
 function streakInfo() {
   const days = [...new Set(meta.days.filter(k => /^\d{4}-\d\d-\d\d$/.test(k)))].sort();
-  const out = { run: 0, freezes: 0, used: [] };
+  const out = { run: 0, freezes: 0, used: [], iced: [] };
   if (!days.length) return out;
   const studied = new Set(days);
   const today = dayKey();
@@ -692,6 +718,7 @@ function streakInfo() {
     } else if (out.freezes > 0) {
       out.freezes--;
       out.used.push(k);
+      out.iced.push(k);
     } else {
       out.run = 0;
       earned = 0;
@@ -1116,21 +1143,35 @@ const MEDALS = [
   ['百', 'Cien', '100 ítems aprendidos', g => g.st.learned >= 100],
   ['千', 'Mil', '1.000 ítems aprendidos', g => g.st.learned >= 1000],
   ['片', 'Rompecabezas', '50 piezas aprendidas', g => g.st.pieces >= 50],
+  ['部', 'Arquitecto', '200 piezas aprendidas', g => g.st.pieces >= 200],
   ['字', 'Letrado', '100 caracteres aprendidos', g => g.st.chars >= 100],
+  ['词', 'Vocabulario', '500 palabras aprendidas', g => g.st.words >= 500],
+  ['铁', 'Memoria de hierro', '25 fichas que ya recordás por más de un mes', g => g.solid >= 25],
+  ['级', 'Nivel diez', 'Llegá al nivel 10', g => g.level >= 10],
   ['日', 'Meta cumplida', 'Completá la meta de un día', g => g.st.today >= g.goal],
   ['火', 'Encendido', '3 días seguidos', g => g.run >= 3],
   ['周', 'Semana entera', '7 días seguidos', g => g.run >= 7],
   ['月', 'Mes entero', '30 días seguidos', g => g.run >= 30],
+  ['恒', 'Constancia', '100 días seguidos', g => g.run >= 100],
+  ['成', 'Primera frase', 'Podés leer una frase entera de Frases', g => g.phrases >= 1],
+  ['语', 'Refranero', 'Podés leer 10 frases de Frases', g => g.phrases >= 10],
+  ['星', 'Coleccionista', 'Marcá 10 favoritos', g => g.favs >= 10],
   ['初', 'HSK 1', 'Completá la etapa HSK 1', g => g.st.byBand[1] >= D.counts[1]],
   ['中', 'HSK 2', 'Completá la etapa HSK 2', g => g.st.byBand[2] >= D.counts[2]],
   ['高', 'HSK 3', 'Completá la etapa HSK 3', g => g.st.byBand[3] >= D.counts[3]],
+  ['四', 'HSK 4', 'Completá la etapa HSK 4', g => g.st.byBand[4] >= D.counts[4]],
 ];
+// Fichas firmes: la memoria las sostiene más de un mes (estabilidad de FSRS, en días).
+const solidCards = () => Object.values(cards).filter(c => c[4] >= 0 && c[0] >= 30).length;
 const levelFloor = n => 60 * n * (n - 1) / 2;       // XP con que se llega al nivel n: 0, 60, 180, 360…
 function gameState(st = stats()) {
   let level = 1;
   while (levelFloor(level + 1) <= st.xp) level++;
   const sk = streakInfo();
   const g = { st, run: sk.run, freezes: sk.freezes, usedYesterday: sk.used.includes(dayKey(Date.now() - DAY)), goal: meta.newPerDay * 2, level, into: st.xp - levelFloor(level), span: levelFloor(level + 1) - levelFloor(level) };
+  g.solid = solidCards();
+  g.phrases = (window.HP_FRASES || []).filter(f => !fraseMissing(f).length).length;
+  g.favs = favItems().length;
   g.medals = MEDALS.map(m => m[3](g));
   return g;
 }
@@ -1152,8 +1193,8 @@ function cnNum(n) {
   if (n < 100) return CN_DIGIT[Math.floor(n / 10)] + '十' + (n % 10 ? CN_DIGIT[n % 10] : '');
   return String(n);
 }
-function medalEl(m, on) {
-  return h('li', { class: 'medal' + (on ? ' on' : ''), title: m[2] },
+function medalEl(m, on, i = 0) {
+  return h('li', { class: 'medal' + (on ? ' on' : ''), title: m[2], style: '--i:' + i },
     h('span', { class: 'medal-h', lang: 'zh-Hans', 'aria-hidden': 'true', text: m[0] }),
     h('span', { class: 'medal-t', text: m[1] }),
     h('span', { class: 'sr-only', text: on ? ' (ganada)' : ' (falta: ' + m[2] + ')' }));
@@ -1181,6 +1222,243 @@ function playerCard(g) {
       h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Avance hacia el nivel ' + (g.level + 1), 'aria-valuemin': '0', 'aria-valuemax': String(g.span), 'aria-valuenow': String(g.into) },
         h('span', { class: 'bar-fill', style: 'width:' + (100 * g.into / g.span).toFixed(1) + '%' }))));
 }
+
+function metricTiles(metrics) {
+  return h('div', { class: 'tiles' }, metrics.map(([label, value]) =>
+    h('div', { class: 'tile' }, h('b', { text: fmt(value) }), h('span', { text: label }))));
+}
+
+function communityCard(st) {
+  const body = h('div', { class: 'community-body' });
+  const panel = h('section', { class: 'card community' }, h('h2', { text: 'Comunidad y ranking' }), body);
+  const api = window.HP_RANKING;
+  if (!api) {
+    body.append(h('p', { text: 'El ranking todavía no está conectado. Tus estadísticas de arriba ya funcionan en este navegador.' }));
+    return panel;
+  }
+
+  const status = h('p', { class: 'muted small', role: 'status', text: 'Cargando el ranking…' });
+  const results = h('div', { class: 'community-body' });
+  body.append(results, status);
+  async function refresh(message = '') {
+    try {
+      const { players, xp, learned, top, mine } = await api.read();
+      const rows = top.map(row => h('tr', {}, h('td', { text: fmt(row.position) }),
+        h('td', { text: row.alias }), h('td', { text: fmt(row.xp) })));
+      const table = rows.length ? h('table', { class: 'ranking' },
+        h('caption', { class: 'sr-only', text: 'Primeros 20 puestos por XP' }),
+        h('thead', {}, h('tr', {}, ['Puesto', 'Alias', 'XP'].map(text => h('th', { scope: 'col', text })))),
+        h('tbody', {}, rows)) : h('p', { text: 'Todavía no hay puntajes publicados.' });
+      const alias = h('input', { type: 'text', required: true, minlength: 2, maxlength: 24, autocomplete: 'off',
+        pattern: '[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ _\\-]+', value: mine?.alias || '' });
+      const publish = h('button', { type: 'submit', class: 'btn btn-primary', disabled: !st.learned,
+        text: mine ? 'Actualizar mis XP' : 'Publicar mis XP' });
+      const remove = h('button', { type: 'button', class: 'btn btn-quiet', hidden: !mine, text: 'Salir del ranking' });
+      const act = async (run, done) => {
+        publish.disabled = remove.disabled = true;
+        status.textContent = 'Guardando…';
+        try { await run(); await refresh(done); }
+        catch (e) { status.textContent = 'No se pudo guardar. Probá de nuevo.'; }
+        finally { publish.disabled = !st.learned; remove.disabled = false; }
+      };
+      const form = h('form', { class: 'community-body', onsubmit: e => {
+        e.preventDefault();
+        const name = alias.value.trim();
+        if (name.length < 2 || !/[\p{L}\p{N}]/u.test(name)) {
+          status.textContent = 'Usá un alias de 2 a 24 caracteres con alguna letra o número.';
+          alias.focus();
+          return;
+        }
+        act(() => api.publish(name, st.xp, st.learned), 'Tu puntaje quedó publicado.');
+      } }, h('label', { class: 'field' }, 'Alias público', alias), h('div', { class: 'inline' }, publish, remove));
+      remove.addEventListener('click', () => act(() => api.remove(), 'Tu puntaje salió del ranking.'));
+      results.replaceChildren(metricTiles([['participantes', players], ['XP publicados', xp], ['fichas aprendidas', learned]]),
+        table, mine ? h('p', { text: 'Tu puesto: ' + fmt(mine.position) + ' · ' + fmt(mine.xp) + ' XP publicados.' }) : null,
+        h('p', { text: 'Participar es opcional. Se publican tu alias y tus XP. Tu total de fichas solo se usa para la estadística general. El ranking es amistoso y usa puntajes informados por cada navegador.' }),
+        st.learned ? null : h('p', { text: 'Aprendé una ficha para poder publicar tu puntaje.' }), form);
+      status.textContent = message;
+    } catch (e) {
+      status.textContent = (message ? message + ' ' : '') + 'No se pudo cargar la comunidad.';
+      const retry = h('button', { type: 'button', class: 'btn btn-chip', text: 'Reintentar',
+        onclick: () => { retry.remove(); status.textContent = 'Cargando…'; refresh(); } });
+      results.replaceChildren(retry);
+    }
+  }
+  refresh();
+  return panel;
+}
+
+// Calendario de racha: 火 (fuego) si estudiaste, 冰 (hielo) si te cubrió un día de descanso.
+let calOffset = 0;         // meses hacia atrás desde el actual
+function streakCalendar() {
+  const info = streakInfo();
+  const studied = new Set(meta.days);
+  const iced = new Set(info.iced);
+  const todayKey = dayKey();
+  const first = [...studied].sort()[0];
+  const [ty, tm] = todayKey.split('-').map(Number);
+  const base = new Date(ty, tm - 1 - calOffset, 1, 12);
+  const y = base.getFullYear();
+  const m = base.getMonth();
+  const count = new Date(y, m + 1, 0).getDate();
+  const SAY = { fire: 'estudiaste', ice: 'día de descanso', miss: 'sin estudio' };
+  const tally = { fire: 0, ice: 0 };
+  const cells = Array.from({ length: (base.getDay() + 6) % 7 }, () => h('li', { class: 'cal-pad', 'aria-hidden': 'true' }));
+  for (let d = 1; d <= count; d++) {
+    const key = y + '-' + pad2(m + 1) + '-' + pad2(d);
+    const kind = studied.has(key) ? 'fire' : iced.has(key) ? 'ice' : key > todayKey ? 'future' : first && key > first && key < todayKey ? 'miss' : '';
+    if (kind in tally) tally[kind]++;
+    cells.push(h('li', { class: 'cal-day ' + kind + (key === todayKey ? ' today' : ''), style: '--i:' + d, title: SAY[kind] ? d + ': ' + SAY[kind] : null },
+      h('span', { class: 'cal-n', text: d }),
+      h('span', { class: 'cal-g', lang: 'zh-Hans', 'aria-hidden': 'true', text: kind === 'fire' ? '火' : kind === 'ice' ? '冰' : '' }),
+      SAY[kind] ? h('span', { class: 'sr-only', text: ': ' + SAY[kind] }) : null));
+  }
+  const move = by => { calOffset = Math.max(0, calOffset + by); box.replaceWith(streakCalendar()); };
+  const title = base.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase());
+  const box = h('section', { class: 'card calendar' },
+    h('div', { class: 'cal-head' },
+      h('h2', { text: 'Calendario de racha' }),
+      h('div', { class: 'inline' },
+        h('button', { type: 'button', class: 'btn btn-chip', 'aria-label': 'Mes anterior', text: '‹', onclick: () => move(1) }),
+        h('b', { class: 'cal-month', 'aria-live': 'polite', text: title }),
+        h('button', { type: 'button', class: 'btn btn-chip', 'aria-label': 'Mes siguiente', text: '›', disabled: !calOffset, onclick: () => move(-1) }))),
+    h('ol', { class: 'cal-grid cal-week', 'aria-hidden': 'true' }, ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'].map(text => h('li', { text }))),
+    h('ol', { class: 'cal-grid', 'aria-label': 'Días de ' + title }, cells),
+    h('p', { class: 'small' }, h('span', { class: 'cal-key fire', lang: 'zh-Hans', text: '火' }), ' ' + tally.fire + plural(tally.fire, ' día de estudio', ' días de estudio') + ' · ',
+      h('span', { class: 'cal-key ice', lang: 'zh-Hans', text: '冰' }), ' ' + tally.ice + plural(tally.ice, ' descanso usado', ' descansos usados')),
+    h('p', { class: 'muted small', text: 'Racha actual: ' + info.run + plural(info.run, ' día', ' días') + ' · descansos guardados: ' + info.freezes + ' de ' + FREEZE_MAX + '.' }));
+  return box;
+}
+
+function viewPerfil() {
+  const st = stats();
+  const g = gameState(st);
+  return [h('header', { class: 'rules-head' }, h('h1', { text: 'Tu perfil' }),
+    h('p', { text: 'Mirá cuánto aprendiste y cómo venís estudiando.' })),
+    playerCard(g),
+    h('div', { class: 'profile-grid' },
+      h('section', { class: 'card' }, h('h2', { text: 'Tu progreso' }), metricTiles([
+        ['XP totales', st.xp], ['fichas aprendidas', st.learned], ['palabras', st.words], ['caracteres', st.chars],
+        ['piezas', st.pieces], ['medallas actuales', g.medals.filter(Boolean).length],
+      ])),
+      streakCalendar(),
+      communityCard(st))];
+}
+
+function exampleLines(examples) {
+  return h('div', { class: 'example-list' }, examples.map(([hz, py, es, use], i) =>
+    h('div', { class: 'example-line' },
+      h('span', { class: 'muted small', text: (i === 0 ? 'Simple' : 'Más avanzado') + (use ? ' · ' + use : '') }),
+      h('span', { class: 'zh', lang: 'zh-Hans', text: hz }),
+      h('span', { text: py }), h('span', { text: es }), speakButton(hz))));
+}
+
+function syllableBrowser() {
+  if (!syllables.length) return null;
+  const display = key => key.replaceAll('v', 'ü');
+  const choice = h('select', {}, syllables.map(key => h('option', { value: key, text: display(key) })));
+  choice.value = 'ma';
+  const status = h('p', { class: 'small muted', role: 'status' });
+  const controls = h('div', { class: 'inline' });
+  const draw = () => {
+    const key = choice.value;
+    status.textContent = '';
+    controls.replaceChildren(...['1 · Parejo', '2 · Sube', '3 · Bajo', '4 · Cae'].map((text, i) =>
+      h('button', { type: 'button', class: 'btn btn-chip', 'aria-label': display(key) + ', tono ' + (i + 1),
+        onclick: () => playSyllable(key, i + 1, status), text })));
+  };
+  choice.addEventListener('change', draw);
+  draw();
+  return h('section', { class: 'card' }, h('h2', { text: 'Escuchá cada sílaba' }),
+    h('p', { text: 'Elegí una sílaba y compará los cuatro tonos. Para el tono neutro, escuchá las palabras completas en los ejemplos.' }),
+    h('label', { class: 'field' }, 'Sílaba en pinyin', choice), controls, status,
+    h('p', { class: 'small' }, 'Grabaciones de Chen Wang · ',
+      h('a', { href: 'https://github.com/hugolpz/audio-cmn', text: 'audio-cmn (CC BY-SA)' })));
+}
+
+function viewGramatica() {
+  const lessons = data => data.map(([title, note, , examples]) =>
+    h('details', { class: 'card' }, h('summary', { text: title }), h('p', { text: note }), exampleLines(examples)));
+  return [h('header', { class: 'rules-head' },
+    h('h1', { text: 'Gramática y sonidos' }),
+    h('p', { text: 'Compará usos con oraciones en chino, pinyin y español. El audio de las oraciones usa la voz de mandarín disponible en tu dispositivo.' })),
+    h('div', { class: 'grammar' },
+      h('h2', { text: 'Gramática en contexto' }), lessons(window.HP_GRAMMAR || []),
+      h('h2', { text: 'Pronunciación y tonos' }), syllableBrowser(), lessons(window.HP_SOUNDS || []),
+      h('p', { class: 'small muted' }, 'Referencia de pronunciación: ',
+        h('a', { href: 'https://corpus.eduhk.hk/mandarin_pronunciation/?page_id=33', text: 'The Education University of Hong Kong' })))];
+}
+
+function detailExamples(it) {
+  const examples = (window.HP_GRAMMAR || []).filter(([, , keys]) => keys.includes(it.h));
+  const own = (window.HP_EJEMPLOS || {})[it.h];
+  if (own) examples.unshift([, , , own]);
+  const pronunciations = [it.py, ...(it.x.r || []), ...(it.x.f || []).map(f => f[0])];
+  const sounds = [...new Set(pronunciations.flatMap(py => py.split(/[\s'’·-]+/)))].flatMap(py => {
+    const sound = syllableOf(py);
+    return sound ? [[py, sound]] : [];
+  });
+  if (!examples.length && !sounds.length) return null;
+  const status = h('p', { role: 'status', class: 'small muted' });
+  return h('section', { class: 'card' },
+    sounds.length ? h('h2', { text: 'Sonidos del pinyin' }) : null,
+    sounds.length ? h('div', { class: 'inline' }, sounds.map(([py, { key, tone }]) =>
+      h('button', { type: 'button', class: 'btn btn-chip', 'aria-label': 'Escuchar ' + py,
+        onclick: () => playSyllable(key, tone, status) }, icon('sound'), py))) : null,
+    status,
+    examples.length ? h('h2', { text: 'Ejemplos de uso' }) : null,
+    examples.map(([, , , lines]) => exampleLines(lines)));
+}
+
+// ============ vista: Frases (chengyu, refranes y deseos) ============
+const FRASE_TIPO = { c: 'Chengyu', r: 'Refrán', d: 'Deseo' };
+let fraseFilter = 'all';
+const fraseChars = f => [...new Set([...f.h].filter(ch => BY_H.has(ch)))];
+const fraseMissing = f => fraseChars(f).filter(ch => unseen(BY_H.get(ch)));
+function fraseCard(f, brief) {
+  const missing = fraseMissing(f).length;
+  return h('article', { class: 'card frase' + (missing ? '' : ' open') },
+    h('div', { class: 'frase-top' },
+      h('span', { class: 'badge', text: FRASE_TIPO[f.t] }),
+      missing
+        ? h('span', { class: 'muted small', text: 'Te ' + plural(missing, 'falta ', 'faltan ') + missing + plural(missing, ' carácter', ' caracteres') })
+        : h('span', { class: 'frase-ok small' }, h('span', { class: 'seal', lang: 'zh-Hans', 'aria-hidden': 'true', text: '会' }), ' Ya la podés leer')),
+    h('p', { class: 'frase-h', lang: 'zh-Hans' }, [...f.h].map(ch => BY_H.has(ch)
+      ? h('button', { type: 'button', class: 'frase-ch' + (unseen(BY_H.get(ch)) ? ' new' : ''), text: ch, onclick: () => openDetail(BY_H.get(ch)) })
+      : h('span', { text: ch }))),
+    h('p', { class: 'frase-py', text: f.py }),
+    h('p', { class: 'frase-es', text: f.es }),
+    h('p', { class: 'muted small', text: 'Literal: ' + f.lit }),
+    !brief && f.nota ? h('p', { class: 'small', text: f.nota }) : null,
+    h('div', { class: 'inline' }, speakButton(f.h), brief ? h('a', { class: 'btn btn-chip', href: '#frases', text: 'Ver todas las frases' }) : null));
+}
+function fraseDelDia() {
+  const all = window.HP_FRASES || [];
+  if (!all.length) return null;
+  const open = all.filter(f => !fraseMissing(f).length);
+  const pool = open.length ? open : all;
+  const card = fraseCard(pool[Math.floor(dayStart(Date.now()) / DAY) % pool.length], true);
+  card.classList.add('frase-hoy');
+  card.prepend(h('h2', { text: 'Frase del día' }));
+  return card;
+}
+function viewFrases() {
+  const all = window.HP_FRASES || [];
+  const ready = all.filter(f => !fraseMissing(f).length).length;
+  const FILTERS = [['all', 'Todas'], ['c', 'Chengyu'], ['r', 'Refranes'], ['d', 'Deseos'], ['open', 'Ya las puedo leer']];
+  const shown = all.filter(f => fraseFilter === 'all' || (fraseFilter === 'open' ? !fraseMissing(f).length : f.t === fraseFilter))
+    .map(f => [fraseMissing(f).length, f]).sort((a, b) => a[0] - b[0]).map(pair => pair[1]);
+  return [h('header', { class: 'rules-head' },
+    h('h1', { text: 'Frases y refranes' }),
+    h('p', { text: 'Chengyu (成语, frases hechas de cuatro caracteres), refranes y deseos. Tocá un carácter para ver su ficha: los que todavía no aprendiste aparecen marcados.' }),
+    h('p', { text: 'Ya podés leer ' + ready + ' de ' + all.length + '.' })),
+    h('div', { class: 'inline', role: 'group', 'aria-label': 'Filtrar frases' }, FILTERS.map(([key, text]) =>
+      h('button', { type: 'button', class: 'btn btn-chip' + (fraseFilter === key ? ' on' : ''), 'aria-pressed': String(fraseFilter === key), text,
+        onclick: () => { fraseFilter = key; render(true); } }))),
+    shown.length ? h('div', { class: 'frases' }, shown.map(f => fraseCard(f)))
+      : h('p', { class: 'muted', text: 'Todavía no hay frases para este filtro. Seguí aprendiendo caracteres y se van a ir abriendo.' })];
+}
+
 function confetti() {
   const box = h('div', { class: 'confetti', 'aria-hidden': 'true' });
   for (let i = 0; i < 18; i++) {
@@ -1242,7 +1520,7 @@ function viewHoy() {
   const won = g.medals.filter(Boolean).length;
   const medals = h('section', { class: 'path' },
     h('h2', {}, 'Medallas ', h('span', { class: 'muted small', text: won + ' de ' + MEDALS.length })),
-    h('ul', { class: 'medals' }, MEDALS.map((m, i) => medalEl(m, g.medals[i]))));
+    h('ul', { class: 'medals' }, MEDALS.map((m, i) => medalEl(m, g.medals[i], i))));
   const path = h('section', { class: 'path' },
     h('h2', { text: 'Tu camino' }),
     h('div', { class: 'tiles' },
@@ -1262,7 +1540,7 @@ function viewHoy() {
 
   const note = h('p', { class: 'foot-note', 'data-sync': '1', text: SYNC_TEXT[sync.state] });
   return [st.learned ? playerCard(g) : HERO,
-    h('div', { class: 'dash' }, h('div', { class: 'dash-main' }, h('div', { class: 'actions' }, review, learn), st.learned ? medals : null), path),
+    h('div', { class: 'dash' }, h('div', { class: 'dash-main' }, h('div', { class: 'actions' }, review, learn), st.learned ? medals : null, st.learned ? fraseDelDia() : null), path),
     note];
 }
 
@@ -1670,6 +1948,8 @@ function viewLista() {
 
   const field = (label, control, cls) => h('label', { class: 'field' + (cls ? ' ' + cls : '') }, label, control);
   return [
+    h('div', { class: 'inline' }, h('a', { class: 'btn btn-chip', href: '#gramatica', text: 'Gramática y sonidos' }),
+      window.HP_FRASES ? h('a', { class: 'btn btn-chip', href: '#frases', text: 'Frases y refranes' }) : null),
     h('div', { class: 'filters' }, field('Etapa', bandSel), field('Tipo', kindSel), field('Estado', stSel), field('Buscar', search, 'search')),
     h('div', { class: 'list-bar' }, count, favBtn), rows, empty, sentinel,
   ];
@@ -1846,7 +2126,8 @@ function viewReglas() {
   const lv = [2, 3, 5, 10].map(n => 'nivel ' + n + ': ' + fmt(levelFloor(n)) + ' XP');
   return [h('div', { class: 'rules-head' },
       h('h1', { text: 'Reglas' }),
-      p('Cómo funciona todo: el orden de estudio, los repasos, el juego y cómo se guarda tu progreso.')),
+      p('Cómo funciona todo: el orden de estudio, los repasos, el juego y cómo se guarda tu progreso.'),
+      h('a', { href: '#gramatica', text: 'Gramática, pinyin y cambios de tono' })),
     h('div', { class: 'settings rules' },
       card('El método',
         p('Ninguna palabra aparece antes que sus caracteres, y ningún carácter antes que las piezas con las que se escribe. Dentro de cada nivel HSK, lo más frecuente va primero.'),
@@ -1902,13 +2183,14 @@ function viewReglas() {
           [b('Días de descanso 护: '), 'por cada ' + FREEZE_EVERY + ' días seguidos de estudio ganás 1, y podés juntar hasta ' + FREEZE_MAX + '.'],
           'Si un día no estudiás, se gasta un día de descanso solo y la racha sigue. Ese día no suma, pero tampoco la corta.',
           'Si no te quedan días de descanso, la racha vuelve a cero, y también los descansos.',
+          'En Perfil hay un calendario del mes: 火 (fuego) marca los días que estudiaste y 冰 (hielo) los que cubrió un día de descanso.',
           'Cuando se usa uno, «Hoy» te avisa.',
         ])),
       card('Medallas',
         h('ul', { class: 'medals rule-medals' }, MEDALS.map(m => h('li', { class: 'medal on' },
           h('span', { class: 'medal-h', lang: 'zh-Hans', 'aria-hidden': 'true', text: m[0] }),
           h('span', { class: 'medal-t' }, h('b', { text: m[1] }), h('br'), m[2])))),
-        p('Se ganan solas y no se pierden: dependen de tu progreso.')),
+        p('Se ganan solas: dependen de tu progreso. Las de racha y la de favoritos siguen lo que tenés hoy; las demás no se pierden.')),
       card('Favoritos y repasos especiales',
         list([
           'La estrella ☆ de cada ficha la marca como favorita.',
@@ -1954,7 +2236,7 @@ function detailContent(it) {
     } });
     action.append(forget);
   }
-  return [itemPanel(it, { full: true, inDialog: true }), h('div', { class: 'state-line' }, h('span', { text: text }), action), reportLink(it)];
+  return [itemPanel(it, { full: true, inDialog: true }), h('div', { class: 'state-line' }, h('span', { text: text }), action), detailExamples(it), reportLink(it)].filter(Boolean);
 }
 function showDetail(it) {
   dialogStages.forEach(s => s.stop());
@@ -1981,7 +2263,7 @@ dlg.addEventListener('close', () => {
   dialogStages.length = 0;
   $('#detail-body').replaceChildren();
   if (session) return;
-  if (current === 'lista' && listCtl) listCtl.syncDots(); else if (current === 'hoy') render(true);
+  if (current === 'lista' && listCtl) listCtl.syncDots(); else if (current === 'hoy' || current === 'frases') render(true);
 });
 
 // ============ ruteo y arranque ============
@@ -1989,7 +2271,7 @@ function render(keepScroll) {
   liveStages.forEach(s => s.stop());
   liveStages.length = 0;
   if (listCtl) { listCtl.dispose(); listCtl = null; }
-  const tab = current === 'lista' || current === 'ajustes' || current === 'reglas' ? current : 'hoy';
+  const tab = current === 'gramatica' || current === 'frases' ? 'lista' : ['lista', 'ajustes', 'reglas', 'perfil'].includes(current) ? current : 'hoy';
   document.querySelectorAll('[data-nav]').forEach(a => {
     if (a.dataset.nav === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -1999,6 +2281,9 @@ function render(keepScroll) {
   if (current === 'lista') nodes = viewLista();
   else if (current === 'ajustes') nodes = viewAjustes();
   else if (current === 'reglas') nodes = viewReglas();
+  else if (current === 'perfil') nodes = viewPerfil();
+  else if (current === 'gramatica') nodes = viewGramatica();
+  else if (current === 'frases') nodes = viewFrases();
   else if (session && session.type === 'learn') nodes = viewLearn();
   else if (session && session.type === 'review') nodes = viewReview();
   else if (session && session.type === 'summary') nodes = viewSummary();
@@ -2007,6 +2292,7 @@ function render(keepScroll) {
   if (!keepScroll) window.scrollTo(0, 0);
 }
 function route() {
+  syllablePlayer?.pause();
   const name = (location.hash || '#hoy').slice(1) || 'hoy';
   if (dlg.open) dlg.close();
   if (name === 'aprender') {
@@ -2023,7 +2309,7 @@ function route() {
     session = null;
   }
   if ((name === 'aprender' || name.startsWith('repasar')) && !session) { location.replace('#hoy'); return; }
-  current = name.startsWith('repasar') ? 'repasar' : ['lista', 'ajustes', 'reglas', 'aprender'].includes(name) ? name : 'hoy';
+  current = name.startsWith('repasar') ? 'repasar' : ['lista', 'ajustes', 'reglas', 'perfil', 'gramatica', 'frases', 'aprender'].includes(name) ? name : 'hoy';
   render();
 }
 document.addEventListener('keydown', e => {

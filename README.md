@@ -23,11 +23,19 @@ Autor: [github.com/mauroemartinez](https://github.com/mauroemartinez)
   de sus caracteres (1.152); el resto se muestra en inglés.
 - **Juego**: XP y niveles, meta diaria, racha de días con días de descanso (cada
   3 días seguidos se gana uno, hasta 3, y cubre un día sin estudiar), racha de
-  aciertos en el repaso y trece medallas. Todo se calcula a partir de las fichas.
+  aciertos en el repaso y veintidós medallas. Todo se calcula a partir de las fichas.
 - **Para estudiar cómodo**: deslizar la tarjeta (derecha «Bien», izquierda «Otra
   vez»), volver a la ficha anterior, tarjetas completas o simples, pronunciación
   automática, favoritos con estrella y repasos de favoritos y de difíciles.
 - **Reglas**: una sección explica todo en detalle, de los repasos a las rachas.
+- **Frases y refranes** (desde Lista o desde la «Frase del día»): chengyu,
+  refranes y deseos con su historia. Se marcan cuando ya sabés sus caracteres.
+- **Perfil**: XP, fichas, medallas y un calendario de racha con 火 (estudiaste) y
+  冰 (día de descanso). La comunidad
+  y el ranking por XP quedan disponibles cuando se conecte un Supabase propio.
+- **Gramática y sonidos** (desde Lista o Reglas): ejemplos simples y más
+  avanzados con usos, pinyin y traducción. Podés comparar grabaciones de sílabas
+  y escuchar las oraciones con una voz de mandarín del dispositivo.
 - **Escritura simplificada o tradicional**: elegí en Ajustes qué forma va
   primero. Podés buscar por las dos y practicar la que elegiste si tiene trazos.
 - **Reportar errores** desde Ajustes o una ficha: abre tu aplicación de correo
@@ -155,6 +163,19 @@ cambiar la fecha del último repaso que usa FSRS. `meta.newUpdated` versiona el
 contador diario, incluyendo los descuentos al volver a una ficha anterior.
 Al actualizar, recargá las demás pestañas para que todas usen la misma versión.
 
+### Activar el ranking
+
+El ranking funciona aparte de la copia de progreso. Para habilitarlo más
+adelante, creá un proyecto de Supabase exclusivo para Hanzi, ejecutá
+`supabase/schema.sql` en el editor SQL y habilitá las sesiones anónimas.
+Poné la URL y la **clave publicable** del proyecto en `app/community-config.js`.
+La sesión anónima se crea al publicar por primera vez. El ranking es amistoso:
+cada navegador informa sus XP y la base valida el rango, no el historial de
+estudio. Desde Perfil se puede actualizar o retirar el puntaje. La sesión queda
+en ese navegador: si borrás sus datos, perdés acceso a esa entrada. Antes de
+abrir el ranking a una audiencia grande, evaluá los límites de alta y la
+protección contra bots de Supabase; este cliente todavía no integra CAPTCHA.
+
 ## Datos de terceros y licencias
 
 Los archivos generados en `app/` derivan de estas fuentes y conservan sus
@@ -167,6 +188,7 @@ licencias:
 | Descomposición y etimología (`dictionary.txt`) | [Make Me a Hanzi](https://github.com/skishore/makemeahanzi) | LGPL 3 o posterior |
 | Trazos (`graphics.txt`) | Make Me a Hanzi, a partir de las fuentes Arphic | Arphic Public License |
 | Animación y práctica de trazos | [Hanzi Writer](https://hanziwriter.org/) | MIT |
+| Grabaciones por sílaba y tono | [audio-cmn](https://github.com/hugolpz/audio-cmn), Chen Wang, Hugo Lopez y Nicolas Vion | CC BY-SA |
 | Repaso espaciado | [FSRS-4.5](https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm) | — |
 
 Los textos completos de esas licencias están en [`LICENSES/`](LICENSES/).

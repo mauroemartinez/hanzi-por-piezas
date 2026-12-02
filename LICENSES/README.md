@@ -11,6 +11,7 @@ los textos completos que esas licencias piden acompañar.
 | Vocabulario, niveles HSK y frecuencia | [complete-hsk-vocabulary](https://github.com/drkameleon/complete-hsk-vocabulary) | MIT | [complete-hsk-vocabulary-MIT.txt](complete-hsk-vocabulary-MIT.txt) |
 | Definiciones en inglés | [CC-CEDICT](https://cc-cedict.org/), a través de complete-hsk-vocabulary | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | — |
 | Animación y práctica de trazos (se carga del CDN, no está en el repositorio) | [Hanzi Writer](https://hanziwriter.org/) | MIT | [hanzi-writer-MIT.txt](hanzi-writer-MIT.txt) |
+| Sílabas de mandarín (MP3 originales servidos desde jsDelivr) | [audio-cmn](https://github.com/hugolpz/audio-cmn), voz de Chen Wang; edición y distribución de Hugo Lopez y Nicolas Vion | CC BY-SA | [Créditos del proyecto](https://github.com/hugolpz/audio-cmn#credits) |
 
 Las definiciones en inglés de `app/data.js` se redistribuyen bajo CC BY-SA 4.0,
 con atribución a CC-CEDICT. Las traducciones al español de `build/es.json` y

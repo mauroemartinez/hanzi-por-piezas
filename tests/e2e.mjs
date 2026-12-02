@@ -278,7 +278,7 @@ async function volver() {
   await p.eval(`location.hash = '#reglas'`);
   await p.waitFor(`document.querySelector('.rules')`);
   const rules = await p.eval(`({ text: document.querySelector('.rules').textContent, medals: document.querySelectorAll('.rule-medals .medal').length, tab: document.querySelector('[data-nav=reglas]').getAttribute('aria-current') })`);
-  ok(rules.tab === 'page' && rules.medals === 13 && /cada 3 días seguidos de estudio ganás 1, y podés juntar hasta 3/.test(rules.text), 'Reglas explica la racha, los descansos y las 13 medallas');
+  ok(rules.tab === 'page' && rules.medals === 22 && /cada 3 días seguidos de estudio ganás 1, y podés juntar hasta 3/.test(rules.text), 'Reglas explica la racha, los descansos y las 13 medallas');
   consoleErrors.push(...p.logs);
   await p.close();
 }
@@ -648,10 +648,129 @@ async function sinConexion() {
   await p.close();
 }
 
+async function perfilYGramatica() {
+  console.log('\n# Perfil, ranking, gramática y sonidos');
+  const p = await openPage({ width: 360, height: 740, dpr: 1 });
+  await p.storage(`localStorage.clear(); localStorage.setItem('hp1.meta', JSON.stringify({v:2, autoAudio:false}));
+    localStorage.setItem('hp1.cards', JSON.stringify({'看':[5,5,Date.now()+86400000,Date.now(),2,0]}))`);
+  await p.click('[data-nav="perfil"]');
+  await p.waitFor(`document.querySelector('.profile-grid')`);
+  ok(await p.eval(`document.querySelector('.profile-grid').textContent.includes('20XP totales') &&
+    !!document.querySelector('.calendar .cal-day.today') &&
+    document.querySelector('.community').textContent.includes('todavía no está conectado')`), 'Perfil calcula progreso local y distingue el ranking sin conectar');
+  await p.click('[data-nav="lista"]');
+  await p.waitFor(`document.querySelector('a[href="#gramatica"]')`);
+  await p.click('a[href="#gramatica"]');
+  await p.waitFor(`document.querySelector('.grammar select')`);
+  await p.clickText('看 · mirar, leer u opinar', '.grammar summary');
+  ok(await p.eval(`[...document.querySelectorAll('.grammar details[open] .example-line')].length === 2 &&
+    document.scrollingElement.scrollWidth <= innerWidth + 1`), 'Gramática abre dos ejemplos y entra en el ancho del celular');
+  await p.eval(`window.Audio = class { constructor(url) { window.__clip = url; } pause() {} play() {return Promise.resolve();} }`);
+  await p.click('.grammar button[aria-label="ma, tono 3"]');
+  ok(await p.eval(`window.__clip.endsWith('/cmn-ma3.mp3')`), 'el pinyin reproduce la grabación del tono elegido');
+  await p.click('[data-nav="lista"]');
+  await p.waitFor(`document.querySelector('#f-q')`);
+  await p.eval(`{ const s = document.querySelector('#f-q'); s.value = '看'; s.dispatchEvent(new Event('input')); }`);
+  const idx = await p.eval(`HP.items.find(i => i.h === '看').i`);
+  await p.waitFor(`document.querySelector('.row[data-i="${idx}"]')`);
+  await p.click(`.row[data-i="${idx}"]`);
+  ok(await p.eval(`document.querySelectorAll('#detail .example-line').length === 2 &&
+    document.querySelector('#detail [aria-label="Escuchar kàn"]')`), 'la ficha enlaza acepciones con ejemplos y botón de pinyin');
+  await p.close();
+
+  const c = await desktop();
+  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    Object.defineProperty(window, 'HP_COMMUNITY', {value: {url:'https://hanzitest.supabase.co', key:'sb_publishable_simulada'}, writable:false});
+    const originalFetch = window.fetch;
+    window.__calls = [];
+    let mine = null;
+    window.fetch = (url, options) => {
+      if (!url.startsWith('https://hanzitest.supabase.co/')) return originalFetch(url, options);
+      const path = new URL(url).pathname;
+      const data = JSON.parse(options.body);
+      window.__calls.push({path, token: options.headers.Authorization || '', data});
+      if (path.endsWith('signup')) return Promise.resolve(Response.json({access_token:'sesion', refresh_token:'refresh', expires_in:3600}));
+      if (path.endsWith('hanzi_publish_score')) mine = {alias:data.alias_name, xp:data.score_xp, position:2};
+      if (path.endsWith('hanzi_remove_score')) mine = null;
+      return Promise.resolve(Response.json(path.endsWith('hanzi_community')
+        ? {players:1+!!mine, xp:50+(mine?.xp || 0), learned:2+!!mine, top:[{alias:'Tigre',position:1,xp:50}, ...(mine ? [mine] : [])], mine}
+        : true));
+    };
+  ` });
+  await c.storage(`localStorage.clear(); localStorage.setItem('hp1.cards', JSON.stringify({'看':[5,5,Date.now()+86400000,Date.now(),2,0]}))`);
+  await c.goto(BASE + '#perfil');
+  await c.waitFor(`document.querySelector('.ranking')`);
+  ok(await c.eval(`window.__calls.length === 1 && !window.__calls[0].token`), 'leer estadísticas públicas no crea una sesión');
+  await c.eval(`document.querySelector('.community input').value = 'Panda'`);
+  await c.clickText('Publicar mis XP');
+  await c.waitFor(`document.querySelector('.community').textContent.includes('Tu puesto: 2')`);
+  ok(await c.eval(`window.__calls.some(c => c.path.endsWith('hanzi_publish_score') &&
+    c.token === 'Bearer sesion' && Object.keys(c.data).sort().join() === 'alias_name,learned_count,score_xp' &&
+    c.data.alias_name === 'Panda' && c.data.learned_count === 1 && c.data.score_xp === 20)`), 'publicar envía alias y totales con sesión, sin las fichas');
+  await c.clickText('Salir del ranking');
+  await c.waitFor(`document.querySelector('.community').textContent.includes('Tu puntaje salió del ranking')`);
+  ok(await c.eval(`!document.querySelector('.ranking').textContent.includes('Panda')`), 'la persona puede retirar su puntaje');
+  consoleErrors.push(...c.logs);
+  await c.close();
+}
+
+// ===================================================================== frases, ejemplos y calendario
+async function frasesYCalendario() {
+  console.log('\n# Frases, ejemplos y calendario de racha');
+  const p = await desktop();
+  // Estudió hace 5, 4 y 3 días (gana un descanso), faltó hace 2, y volvió ayer y hoy.
+  await p.storage(`(() => {
+    const now = Date.now();
+    const key = n => { const d = new Date(now - 4 * 3600000 - n * ${DAY}); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    const rec = [9, 5, now + 9 * ${DAY}, now - ${DAY}, 3, 0];
+    localStorage.clear();
+    localStorage.setItem('hp1.cards', JSON.stringify({ '马': rec, '到': rec, '成': rec, '功': rec, '好': rec }));
+    localStorage.setItem('hp1.meta', JSON.stringify({ v: 2, autoAudio: false, days: [5, 4, 3, 1, 0].map(key) }));
+  })()`);
+  ok(await p.eval(`!!document.querySelector('.frase-hoy .frase-h') && !!document.querySelector('.frase-hoy a[href="#frases"]')`), 'Hoy muestra la frase del día');
+  await p.click('.frase-hoy a[href="#frases"]');
+  await p.waitFor(`document.querySelectorAll('.frases .frase').length > 50`);
+  let r = await p.eval(`({ n: document.querySelectorAll('.frases .frase').length, total: HP_FRASES.length,
+    first: document.querySelector('.frases .frase .frase-h').textContent, open: document.querySelectorAll('.frases .frase.open').length,
+    wide: document.scrollingElement.scrollWidth <= innerWidth + 1 })`);
+  ok(r.n === r.total && r.open >= 1 && r.first === '马到成功' && r.wide, 'Frases lista todas y pone primero las que ya se pueden leer', r);
+  await p.clickText('Deseos', '.btn-chip');
+  r = await p.eval(`({ n: document.querySelectorAll('.frases .frase').length, want: HP_FRASES.filter(f => f.t === 'd').length })`);
+  ok(r.n === r.want && r.n > 0, 'el filtro deja solo los deseos', r);
+  await p.click('.frase-ch.new');
+  await p.waitFor(`document.querySelector('#detail').open`);
+  ok(await p.eval(`document.querySelector('#detail-title').textContent.length > 0`), 'tocar un carácter que falta abre su ficha');
+  await p.click('#detail-close');
+
+  await p.eval(`location.hash = '#lista'`);
+  await p.waitFor(`document.querySelector('#f-q')`);
+  await p.eval(`{ const s = document.querySelector('#f-q'); s.value = '好'; s.dispatchEvent(new Event('input')); }`);
+  const idx = await p.eval(`HP.items.find(i => i.h === '好').i`);
+  await p.waitFor(`document.querySelector('.row[data-i="${idx}"]')`);
+  await p.click(`.row[data-i="${idx}"]`);
+  await p.waitFor(`document.querySelector('#detail .example-line')`);
+  ok(await p.eval(`document.querySelectorAll('#detail .example-line').length === 2 &&
+    document.querySelector('#detail .example-line .zh').textContent === '你好！'`), 'la ficha de 好 trae sus dos oraciones de ejemplo');
+  await p.click('#detail-close');
+
+  await p.eval(`location.hash = '#perfil'`);
+  await p.waitFor(`document.querySelector('.calendar')`);
+  const count = () => p.eval(`({ fire: document.querySelectorAll('.cal-day.fire').length, ice: document.querySelectorAll('.cal-day.ice').length,
+    cells: document.querySelectorAll('.cal-day').length })`);
+  const now = await count();
+  ok(await p.eval(`document.querySelector('.cal-day.today').classList.contains('fire') &&
+    document.querySelector('.calendar [aria-label="Mes siguiente"]').disabled`), 'el calendario marca hoy con 火 y no avanza al futuro');
+  await p.click('.calendar [aria-label="Mes anterior"]');
+  const prev = await count();
+  ok(now.fire + prev.fire === 5 && now.ice + prev.ice === 1 && now.cells >= 28, 'el calendario muestra 5 días de fuego y 1 de hielo', { now, prev });
+  consoleErrors.push(...p.logs);
+  await p.close();
+}
+
 // =====================================================================
 let crashed = null;
 try {
-  const parts = [busqueda, repaso, racha, favoritos, volver, pantalla, tradicional, escritura, pestanas, copias, deshacerSincronizado, sinConexion];
+  const parts = [busqueda, repaso, racha, favoritos, volver, pantalla, tradicional, escritura, pestanas, copias, deshacerSincronizado, sinConexion, perfilYGramatica, frasesYCalendario];
   const names = process.argv.slice(2);
   if (names.some(name => !parts.some(part => part.name === name))) throw new Error('Sección desconocida. Opciones: ' + parts.map(p => p.name).join(', '));
   await start();
