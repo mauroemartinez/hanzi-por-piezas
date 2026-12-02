@@ -645,6 +645,14 @@ async function sinConexion() {
   await p.clickText('Aprender 5 nuevos');
   await p.waitFor(`document.querySelector('main .glyph-svg')`);
   ok(await p.eval(`!window.HanziWriter && !!document.querySelector('.reading')`), 'sin CDN, los trazos locales y el aprendizaje siguen disponibles');
+  const saved = await p.eval(`navigator.serviceWorker.ready.then(() => caches.open('hp-v1')).then(c => Promise.all(['./', 'app.js', 'data.js', 'es.js', 'styles.css'].map(u => c.match(u)))).then(r => r.every(Boolean))`);
+  ok(saved === true, 'la app guarda una copia de sí misma para abrir sin conexión', saved);
+  await p.goto(BASE + '#ajustes');
+  await p.waitFor(`document.querySelector('#offline-card')`);
+  await p.clickText('Guardar todos los trazos');
+  ok(await until(() => p.eval(`/Listo/.test(document.querySelector('#offline-card [role=status]').textContent)`), true, 30000), 'Ajustes guarda todos los trazos para estudiar sin conexión');
+  const shards = await p.eval(`caches.open('hp-v1').then(c => c.keys()).then(k => k.filter(r => /strokes\\/\\d+\\.js$/.test(r.url)).length)`);
+  ok(shards > 90, 'los trazos quedan en la copia', shards);
   await p.close();
 }
 
