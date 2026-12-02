@@ -430,15 +430,27 @@ function makeStage(it, opts = {}) {
 }
 
 // ============ audio ============
-const audio = { voice: null, tts: null };
+const audio = { voice: null, tts: null, rate: 0.85 };
 function refreshAudioFlag() {
   document.documentElement.classList.toggle('can-speak', !!(audio.voice || audio.tts));
 }
+// La voz elegida y la velocidad se guardan solo en este dispositivo: cada equipo trae voces distintas.
+const LS_VOICE = 'hp1.voice';
+const RATES = [[0.7, 'Lenta'], [0.85, 'Normal'], [1, 'Rápida']];
+function voicePref() {
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(LS_VOICE)); } catch (e) { v = null; }
+  v = v && typeof v === 'object' ? v : {};
+  return { name: typeof v.name === 'string' ? v.name : '', rate: RATES.some(r => r[0] === v.rate) ? v.rate : 0.85 };
+}
+function zhVoices() {
+  try { return speechSynthesis.getVoices().filter(v => /^(zh|cmn)/i.test(v.lang) && !/HK|yue/i.test(v.lang)); } catch (e) { return []; }
+}
 function pickVoice() {
-  try {
-    const zh = speechSynthesis.getVoices().filter(v => /^(zh|cmn)/i.test(v.lang) && !/HK|yue/i.test(v.lang));
-    audio.voice = zh.find(v => /CN|Hans/i.test(v.lang)) || zh[0] || null;
-  } catch (e) { audio.voice = null; }
+  const zh = zhVoices();
+  const pref = voicePref();
+  audio.voice = zh.find(v => v.name === pref.name) || zh.find(v => /CN|Hans/i.test(v.lang)) || zh[0] || null;
+  audio.rate = pref.rate;
   refreshAudioFlag();
 }
 function initAudio() {
@@ -467,7 +479,7 @@ function speak(text) {
       const u = new SpeechSynthesisUtterance(text);
       u.voice = audio.voice;
       u.lang = audio.voice.lang;
-      u.rate = 0.85;
+      u.rate = audio.rate;
       speechSynthesis.speak(u);
     } catch (e) { /* sin audio */ }
     return;
@@ -516,8 +528,9 @@ let cards = {};          // hanzi -> [estabilidad, dificultad, vence, último re
 let meta = defaultMeta();
 let saveTimer = 0;
 
+const PET_IDS = ['jiao', 'bao', 'yuan', 'bing'];
 function defaultMeta() {
-  return { v: 2, lang: 'es', script: 'simplified', newPerDay: 15, autoAudio: true, simple: false, pieces: true, write: false, day: '', newToday: 0, newUpdated: 0, days: [], favs: {}, resetAt: 0, updated: 0 };
+  return { v: 2, lang: 'es', script: 'simplified', newPerDay: 15, autoAudio: true, simple: false, pieces: true, write: false, day: '', newToday: 0, newUpdated: 0, days: [], favs: {}, pet: { on: 'jiao', since: 0, xp: {} }, resetAt: 0, updated: 0 };
 }
 function validRec(r) {
   return Array.isArray(r) && r.length >= 6 && r.length <= 7 && r.every(Number.isFinite)
@@ -544,6 +557,12 @@ function cleanMeta(input) {
     for (const [hz, r] of Object.entries(input.favs)) {
       if (BY_H.has(hz) && Array.isArray(r) && (r[0] === 0 || r[0] === 1) && Number.isSafeInteger(r[1]) && r[1] >= 0) out.favs[hz] = r.slice(0, 2);
     }
+  }
+  const pet = input.pet;
+  if (isObject(pet) && PET_IDS.includes(pet.on) && Number.isSafeInteger(pet.since) && pet.since >= 0 && isObject(pet.xp)) {
+    const xp = {};
+    for (const id of PET_IDS) if (Number.isSafeInteger(pet.xp[id]) && pet.xp[id] > 0) xp[id] = pet.xp[id];
+    out.pet = { on: pet.on, since: pet.since, xp };
   }
   return out;
 }
@@ -579,7 +598,7 @@ function setCard(hz, rec) {
   const stamp = Math.max(Date.now(), cards[hz] ? editedAt(cards[hz]) + 1 : 0, editedAt(rec));
   cards[hz] = [...rec.slice(0, 6), stamp]; saveSoon(); markDirty(hz);
 }
-const SETTINGS = ['lang', 'script', 'newPerDay', 'autoAudio', 'simple', 'pieces', 'write'];
+const SETTINGS = ['lang', 'script', 'newPerDay', 'autoAudio', 'simple', 'pieces', 'write', 'pet'];
 
 // Dos copias del progreso (la de la cuenta, o la que guardó otra pestaña) se combinan siempre
 // igual: gana la ficha editada más tarde y no sobrevive nada anterior al último reinicio.
@@ -607,7 +626,7 @@ function mergeMeta(their) {
   let ahead = false;
   const theirReset = their.resetAt || 0;
   if (theirReset > meta.resetAt) {
-    meta.days = []; meta.newToday = 0; meta.newUpdated = 0; meta.day = ''; meta.resetAt = theirReset; changed = true;
+    meta.days = []; meta.newToday = 0; meta.newUpdated = 0; meta.day = ''; meta.pet = defaultMeta().pet; meta.resetAt = theirReset; changed = true;
   }
   const sameReset = theirReset === meta.resetAt;
   if ((their.updated || 0) > (meta.updated || 0)) {
@@ -1173,18 +1192,22 @@ function gameState(st = stats()) {
   g.phrases = (window.HP_FRASES || []).filter(f => !fraseMissing(f).length).length;
   g.favs = favItems().length;
   g.medals = MEDALS.map(m => m[3](g));
+  g.pets = petsState(st.xp);
+  g.pet = g.pets.on;
   return g;
 }
 // Lo último que la persona ya vio: sirve para festejar solo lo que cambió.
 let shown = null;
 function celebrate(g) {
-  const news = { level: 0, medals: [], evolved: null };
+  const news = { level: 0, medals: [], evolved: null, unlocked: null };
+  const open = g.pets.list.filter(p => p.open).length;
   if (shown) {
     if (g.level > shown.level) news.level = g.level;
-    if (mascotStage(g.level) > mascotStage(shown.level)) news.evolved = MASCOT_STAGES[mascotStage(g.level)];
+    if (g.pet.def.id === shown.pet && g.pet.stage > shown.stage) news.evolved = g.pet.def.stages[g.pet.stage];
+    if (open > shown.open) news.unlocked = g.pets.list[open - 1].def;
     g.medals.forEach((on, i) => { if (on && !shown.medals[i]) news.medals.push(MEDALS[i]); });
   }
-  shown = { level: g.level, medals: g.medals.slice() };
+  shown = { level: g.level, medals: g.medals.slice(), pet: g.pet.def.id, stage: g.pet.stage, open };
   return news;
 }
 const CN_DIGIT = '零一二三四五六七八九';
@@ -1200,68 +1223,155 @@ function medalEl(m, on, i = 0) {
     h('span', { class: 'medal-t', text: m[1] }),
     h('span', { class: 'sr-only', text: on ? ' (ganada)' : ' (falta: ' + m[2] + ')' }));
 }
-// ============ mascota: 小饺 Xiǎo Jiǎo, un dumpling que crece con tu nivel ============
-// La forma sale del nivel y el humor, de lo que estudiaste hoy: no se guarda nada.
-const MASCOT_STAGES = [
-  [1, '面团', 'Masa', 'Una bolita de masa con ganas de aprender.'],
-  [3, '小饺子', 'Chiquito', 'Ya tiene sus primeros pliegues.'],
-  [6, '饺子', 'Dumpling', 'Cinco pliegues: un dumpling hecho y derecho.'],
-  [10, '蒸饺', 'Al vapor', 'Recién salido de la vaporera.'],
-  [15, '锅贴', 'Dorado', 'Dorado a la plancha: crocante abajo, tierno arriba.'],
+// ============ compañeros: cuatro comidas chinas que crecen con lo que estudiás ============
+// Empezás con 小饺. Cuando un compañero llega a su última forma, se suma el siguiente.
+// Cada uno crece solo con la XP que ganás mientras está con vos: meta.pet guarda con quién
+// estudiás (on), desde cuánta XP (since) y lo que juntó cada uno antes (xp). El resto sale de las fichas.
+const PET_LEVELS = [1, 3, 6, 10, 15];
+const PETS = [
+  { id: 'jiao', zh: '小饺', py: 'Xiǎo Jiǎo', food: 'dumpling', stages: [
+    [1, '面团', 'miàntuán', 'Masa', 'Una bolita de masa con ganas de aprender.'],
+    [3, '小饺子', 'xiǎo jiǎozi', 'Chiquito', 'Ya tiene sus primeros pliegues.'],
+    [6, '饺子', 'jiǎozi', 'Dumpling', 'Cinco pliegues: un dumpling hecho y derecho.'],
+    [10, '蒸饺', 'zhēngjiǎo', 'Al vapor', 'Recién salido de la vaporera.'],
+    [15, '锅贴', 'guōtiē', 'Dorado', 'Dorado a la plancha: crocante abajo, tierno arriba.']] },
+  { id: 'bao', zh: '小包', py: 'Xiǎo Bāo', food: 'bao', stages: [
+    [1, '面团', 'miàntuán', 'Masa', 'Un bollito de masa que todavía no levó.'],
+    [3, '小包子', 'xiǎo bāozi', 'Bollito', 'Ya se le ve el remolino de pliegues.'],
+    [6, '包子', 'bāozi', 'Bao', 'Esponjoso y relleno, como en un desayuno en Pekín.'],
+    [10, '蒸包', 'zhēngbāo', 'Al vapor', 'Recién salido de la vaporera de bambú.'],
+    [15, '生煎包', 'shēngjiānbāo', 'Dorado', 'Dorado abajo, con sésamo y cebolla de verdeo, como en Shanghái.']] },
+  { id: 'yuan', zh: '圆圆', py: 'Yuányuan', food: 'tangyuan', stages: [
+    [1, '糯米团', 'nuòmǐtuán', 'Arroz', 'Una bolita de arroz glutinoso.'],
+    [3, '小汤圆', 'xiǎo tāngyuán', 'Bolita', 'Redondita y suave.'],
+    [6, '汤圆', 'tāngyuán', 'Tangyuan', 'En su bol de caldo dulce.'],
+    [10, '热汤圆', 'rè tāngyuán', 'Calentito', 'Humeante: se come en familia.'],
+    [15, '元宵', 'yuánxiāo', 'Farolito', 'Rosado y con farol, como en la Fiesta de los Faroles.']] },
+  { id: 'bing', zh: '饼饼', py: 'Bǐngbing', food: 'pastel de luna', stages: [
+    [1, '面团', 'miàntuán', 'Masa', 'Masa dulce, todavía sin hornear.'],
+    [3, '小月饼', 'xiǎo yuèbǐng', 'Pastelito', 'Redondo como la luna llena.'],
+    [6, '月饼', 'yuèbǐng', 'Pastel de luna', 'Con su flor en relieve, listo para el Festival del Medio Otoño.'],
+    [10, '福月饼', 'fú yuèbǐng', 'Con sello', 'Lleva estampado 福, «buena suerte».'],
+    [15, '金月饼', 'jīn yuèbǐng', 'Dorado', 'Dorado como la luna de otoño.']] },
 ];
+// Un nombre chino como se aprende a leer: primero los caracteres, abajo el pinyin y, si hace falta, el significado.
+const zhWord = (zh, py, es, cls = '') => h('span', { class: 'zw ' + cls }, h('b', { lang: 'zh-Hans', text: zh }), h('span', { class: 'zw-py', text: py }), es ? h('span', { class: 'zw-es', text: es }) : null);
+const PET = id => PETS.find(p => p.id === id) || PETS[0];
 const MASCOT_SAYS = {
   sleepy: [['我们学习吧！', 'Wǒmen xuéxí ba!', '¡Estudiemos!'], ['好困……', 'Hǎo kùn…', 'Qué sueño…'], ['今天还没学习。', 'Jīntiān hái méi xuéxí.', 'Hoy todavía no estudiamos.']],
   happy: [['加油！', 'Jiāyóu!', '¡Dale, vos podés!'], ['很好！', 'Hěn hǎo!', '¡Muy bien!'], ['再来一个！', 'Zài lái yí ge!', '¡Otro más!']],
   proud: [['太棒了！', 'Tài bàng le!', '¡Genial!'], ['你真厉害！', 'Nǐ zhēn lìhai!', '¡Sos un crack!'], ['今天的目标完成了！', 'Jīntiān de mùbiāo wánchéng le!', '¡Meta de hoy cumplida!']],
 };
-const mascotStage = level => MASCOT_STAGES.reduce((n, s, i) => (level >= s[0] ? i : n), 0);
+const mascotStage = level => PET_LEVELS.reduce((n, lv, i) => (level >= lv ? i : n), 0);
+const levelOf = xp => { let n = 1; while (levelFloor(n + 1) <= xp) n++; return n; };
+function petXp(id, xp) {
+  const p = meta.pet;
+  return (p.xp[id] || 0) + (p.on === id ? Math.max(0, xp - p.since) : 0);
+}
+function petsState(xp) {
+  const list = PETS.map(def => { const x = petXp(def.id, xp); const level = levelOf(x); return { def, xp: x, level, stage: mascotStage(level) }; });
+  list.forEach((p, i) => { p.open = i === 0 || p.xp > 0 || list[i - 1].stage === PET_LEVELS.length - 1; });
+  return { list, on: list.find(p => p.def.id === meta.pet.on && p.open) || list[0] };
+}
+function choosePet(id) {
+  const p = meta.pet;
+  if (p.on === id) return;
+  const xp = stats().xp;
+  p.xp = Object.assign({}, p.xp, { [p.on]: petXp(p.on, xp) });
+  p.on = id;
+  p.since = xp;
+  touchMeta();
+}
 function mascotMood(g) {
   if (g.st.today >= g.goal) return 'proud';
   return g.st.today > 0 || meta.days.includes(dayKey()) ? 'happy' : 'sleepy';
 }
-function mascotSvg(stage, mood) {
-  const body = stage === 0
-    ? '<path class="m-body" d="M24 76C24 50 40 36 60 36S96 50 96 76C96 92 80 98 60 98S24 92 24 76Z"/>'
-    : '<path class="m-body" d="M12 78C12 52 34 30 60 30S108 52 108 78C108 92 88 98 60 98S12 92 12 78Z"/>';
-  const crest = stage === 0 ? ''
-    : stage === 1
+// ---- dibujos: viewBox 120×108, el piso en y≈98 ----
+const DOUGH = '<path class="m-body" d="M24 76C24 50 40 36 60 36S96 50 96 76C96 92 80 98 60 98S24 92 24 76Z"/>';
+const STEAM = '<g class="m-steam"><path d="M42 24q-4-5 0-10t0-10"/><path d="M60 20q-4-5 0-10t0-10"/><path d="M78 24q-4-5 0-10t0-10"/></g>';
+const CRISP = '<path class="m-crisp" d="M15 86C26 95 94 95 105 86C102 94 86 98 60 98S18 94 15 86Z"/>';
+const shine = (x, y, rx = 6, ry = 3, rot = -30) => '<ellipse class="m-shine" cx="' + x + '" cy="' + y + '" rx="' + rx + '" ry="' + ry + '" transform="rotate(' + rot + ' ' + x + ' ' + y + ')"/>';
+// Cada compañero devuelve, para cada forma: back (detrás), body, front (delante de la cara) y dy (cuánto baja la cara).
+const PET_ART = {
+  jiao(s) {
+    if (!s) return { body: DOUGH + shine(33, 68) };
+    const crest = s === 1
       ? '<path class="m-body" d="M26 54Q30 36 46 38Q54 24 68 36Q84 34 94 54Q60 44 26 54Z"/>'
       : '<path class="m-body" d="M20 58Q22 42 34 42Q38 30 48 33Q54 22 62 31Q70 24 76 34Q86 32 88 44Q98 44 100 58Q60 46 20 58Z"/>';
-  const crisp = stage === 4 ? '<path class="m-crisp" d="M15 86C26 95 94 95 105 86C102 94 86 98 60 98S18 94 15 86Z"/>' : '';
-  const steam = stage >= 3 ? '<g class="m-steam"><path d="M42 24q-4-5 0-10t0-10"/><path d="M60 20q-4-5 0-10t0-10"/><path d="M78 24q-4-5 0-10t0-10"/></g>' : '';
-  const blush = stage >= 1 ? '<ellipse class="m-blush" cx="38" cy="80" rx="6.5" ry="3.6"/><ellipse class="m-blush" cx="82" cy="80" rx="6.5" ry="3.6"/>' : '';
+    return { back: s >= 3 ? STEAM : '', body: '<path class="m-body" d="M12 78C12 52 34 30 60 30S108 52 108 78C108 92 88 98 60 98S12 92 12 78Z"/>' + crest + (s === 4 ? CRISP : '') + shine(33, 68) };
+  },
+  bao(s) {
+    if (!s) return { body: DOUGH + shine(33, 68) };
+    if (s === 1) {
+      return { body: '<path class="m-body" d="M20 80C20 56 38 40 60 40S100 56 100 80C100 93 82 98 60 98S20 93 20 80Z"/>'
+        + '<g class="m-pleat"><path d="M57 43q-11 3-17 13"/><path d="M63 43q11 3 17 13"/></g><path class="m-body" d="M54 44Q60 33 66 44Z"/>' + shine(32, 70) };
+    }
+    const seeds = s === 4
+      ? '<g class="m-seed"><ellipse cx="40" cy="48" rx="2" ry="1.2" transform="rotate(-35 40 48)"/><ellipse cx="80" cy="48" rx="2" ry="1.2" transform="rotate(35 80 48)"/><ellipse cx="51" cy="54" rx="2" ry="1.2" transform="rotate(-15 51 54)"/><ellipse cx="69" cy="54" rx="2" ry="1.2" transform="rotate(15 69 54)"/></g>'
+        + '<g class="m-green"><circle cx="46" cy="42" r="2"/><circle cx="75" cy="42" r="2"/><circle cx="60" cy="48" r="1.8"/></g>'
+      : '';
+    return { back: s >= 3 ? STEAM : '', body: '<path class="m-body" d="M12 80C12 50 34 30 60 30S108 50 108 80C108 93 86 98 60 98S12 93 12 80Z"/>' + (s === 4 ? CRISP : '')
+      + '<g class="m-pleat"><path d="M56 34q-16 2-26 16"/><path d="M58 35q-8 6-12 18"/><path d="M62 35q8 6 12 18"/><path d="M64 34q16 2 26 16"/></g>'
+      + '<path class="m-body" d="M53 35Q60 21 67 35Z"/>' + seeds + shine(28, 68) };
+  },
+  yuan(s) {
+    if (!s) return { body: '<circle class="m-body" cx="60" cy="74" r="24"/>' + shine(47, 62, 5, 2.6) };
+    if (s === 1) return { body: '<circle class="m-body" cx="60" cy="70" r="28"/>' + shine(45, 57) };
+    const lantern = s === 4 ? '<g class="m-lantern"><path class="m-string" d="M15 16v10M15 46v9"/><rect x="7" y="26" width="16" height="20" rx="7"/><path class="m-string" d="M9 36h12"/></g>' : '';
+    return { dy: -6, back: (s >= 3 ? STEAM : '') + lantern, body: '<circle class="m-body" cx="60" cy="62" r="28"/>' + shine(45, 49),
+      front: '<ellipse class="m-soup" cx="60" cy="82" rx="44" ry="3.5"/><path class="m-bowl" d="M14 82H106C104 96 86 101 60 101S16 96 14 82Z"/><path class="m-band" d="M22 91H98"/>' };
+  },
+  bing(s) {
+    if (!s) return { body: DOUGH + shine(33, 68) };
+    if (s === 1) {
+      return { dy: 8, body: '<path class="m-body" d="M24 60V86Q24 97 60 97Q96 97 96 86V60Z"/><ellipse class="m-body m-top" cx="60" cy="60" rx="36" ry="10"/>' + shine(30, 82, 2.6, 6, 0) };
+    }
+    const spark = s === 4 ? '<g class="m-spark"><path d="M16 30l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M32 12l1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4z"/></g>' : '';
+    return { dy: 8, back: spark, body: '<path class="m-body" d="M14 58V84Q14 98 60 98Q106 98 106 84V58Z"/><ellipse class="m-body m-top" cx="60" cy="58" rx="46" ry="14"/>'
+      + '<ellipse class="m-pattern" cx="60" cy="58" rx="33" ry="9.5"/>'
+      + (s >= 3 ? '<text class="m-stamp" x="60" y="62" text-anchor="middle" transform="matrix(1 0 0 .5 0 31.25)">福</text>' : '') + shine(22, 80, 2.8, 7, 0) };
+  },
+};
+function mascotFace(stage, mood, dy) {
+  const y = n => n + dy;
+  const blush = stage >= 1 ? '<ellipse class="m-blush" cx="38" cy="' + y(80) + '" rx="6.5" ry="3.6"/><ellipse class="m-blush" cx="82" cy="' + y(80) + '" rx="6.5" ry="3.6"/>' : '';
   const eyes = mood === 'sleepy'
-    ? '<g class="m-line-face"><path d="M42 71q5 4 10 0"/><path d="M68 71q5 4 10 0"/></g>'
+    ? '<g class="m-line-face"><path d="M42 ' + y(71) + 'q5 4 10 0"/><path d="M68 ' + y(71) + 'q5 4 10 0"/></g>'
     : mood === 'proud'
-      ? '<g class="m-line-face"><path d="M42 73q5-7 10 0"/><path d="M68 73q5-7 10 0"/></g>'
-      : '<g class="m-eyes"><ellipse class="m-eye" cx="47" cy="70" rx="3.8" ry="4.8"/><ellipse class="m-eye" cx="73" cy="70" rx="3.8" ry="4.8"/><circle class="m-glint" cx="48.4" cy="68.2" r="1.3"/><circle class="m-glint" cx="74.4" cy="68.2" r="1.3"/></g>';
-  const mouth = mood === 'sleepy' ? '<ellipse class="m-mouth" cx="60" cy="81" rx="2.2" ry="1.8"/>'
-    : mood === 'proud' ? '<path class="m-mouth" d="M53 78q7 10 14 0z"/>'
-      : '<path class="m-line-face" d="M55 79q5 5 10 0"/>';
+      ? '<g class="m-line-face"><path d="M42 ' + y(73) + 'q5-7 10 0"/><path d="M68 ' + y(73) + 'q5-7 10 0"/></g>'
+      : '<g class="m-eyes" style="transform-origin:60px ' + y(70) + 'px"><ellipse class="m-eye" cx="47" cy="' + y(70) + '" rx="3.8" ry="4.8"/><ellipse class="m-eye" cx="73" cy="' + y(70) + '" rx="3.8" ry="4.8"/>'
+        + '<circle class="m-glint" cx="48.4" cy="' + y(68.2) + '" r="1.3"/><circle class="m-glint" cx="74.4" cy="' + y(68.2) + '" r="1.3"/></g>';
+  const mouth = mood === 'sleepy' ? '<ellipse class="m-mouth" cx="60" cy="' + y(81) + '" rx="2.2" ry="1.8"/>'
+    : mood === 'proud' ? '<path class="m-mouth" d="M53 ' + y(78) + 'q7 10 14 0z"/>'
+      : '<path class="m-line-face" d="M55 ' + y(79) + 'q5 5 10 0"/>';
+  return blush + eyes + mouth;
+}
+function mascotSvg(pet, stage, mood) {
+  const art = PET_ART[pet](stage);
   const zzz = mood === 'sleepy' ? '<g class="m-zzz"><text x="96" y="40">z</text><text x="104" y="28">z</text></g>' : '';
   return '<svg viewBox="0 0 120 108" aria-hidden="true" focusable="false">'
     + '<ellipse class="m-shadow" cx="60" cy="101" rx="36" ry="4.5"/>'
-    + '<g class="m-figure">' + steam + body + crest + crisp
-    + '<ellipse class="m-shine" cx="33" cy="68" rx="6" ry="3" transform="rotate(-30 33 68)"/>'
-    + blush + eyes + mouth + '</g>' + zzz + '</svg>';
+    + '<g class="m-figure">' + (art.back || '') + art.body + mascotFace(stage, mood, art.dy || 0) + (art.front || '') + '</g>' + zzz + '</svg>';
 }
-// opts: { mood, stage, size, still } — still: sin globito (para la evolución en Perfil)
+// opts: { pet, stage, mood, size, still, locked } — still: sin globito (para las listas de Perfil)
 function mascotEl(g, opts = {}) {
-  const stage = opts.stage ?? mascotStage(g.level);
+  const pet = PET(opts.pet || (g ? g.pet.def.id : 'jiao'));
+  const stage = opts.stage ?? g.pets.list.find(p => p.def === pet).stage;
   const mood = opts.mood || mascotMood(g);
-  const [, zh, name] = MASCOT_STAGES[stage];
+  const [, zh, , name] = pet.stages[stage];
   const art = h('span', { class: 'mascot-art' });
-  art.innerHTML = mascotSvg(stage, mood);
-  const cls = 'mascot m-' + mood + (stage === 4 ? ' gold' : '') + (opts.locked ? ' locked' : '');
+  art.innerHTML = mascotSvg(pet.id, stage, mood);
+  const cls = 'mascot m-' + mood + ' p-' + pet.id + ' s' + stage + (opts.locked ? ' locked' : '');
   const style = opts.size ? '--m-size:' + opts.size + 'px' : null;
-  if (opts.still) return h('span', { class: cls, style, 'data-stage': stage }, art);
+  if (opts.still) return h('span', { class: cls, style, 'data-stage': stage, 'data-pet': pet.id }, art);
   const say = h('span', { class: 'm-say', role: 'status' });
+  const lines = mood === 'happy' ? [['我是' + pet.zh + '！', 'Wǒ shì ' + pet.py + '!', '¡Soy ' + pet.zh + '!'], ...MASCOT_SAYS.happy] : MASCOT_SAYS[mood];
   let n = 0;
   let timer = 0;
-  const btn = h('button', { type: 'button', class: cls, style, 'data-stage': stage, 'data-mood': mood,
-    'aria-label': '小饺, tu dumpling (' + name + ' ' + zh + '). Tocalo para que te hable.',
+  const btn = h('button', { type: 'button', class: cls, style, 'data-stage': stage, 'data-pet': pet.id, 'data-mood': mood,
+    'aria-label': pet.zh + ', tu ' + pet.food + ' (' + name + ' ' + zh + '). Tocalo para que te hable.',
     onclick: () => {
-      const [hz, py, es] = MASCOT_SAYS[mood][n++ % MASCOT_SAYS[mood].length];
+      const [hz, py, es] = lines[n++ % lines.length];
       say.replaceChildren(h('b', { lang: 'zh-Hans', text: hz }), h('span', { text: py }), h('span', { text: es }));
       btn.classList.remove('jump');
       void btn.offsetWidth;                    // reinicia el salto si lo tocan seguido
@@ -1273,20 +1383,37 @@ function mascotEl(g, opts = {}) {
   return btn;
 }
 function mascotCard(g) {
-  const stage = mascotStage(g.level);
-  const next = MASCOT_STAGES[stage + 1];
-  const [, zh, name, note] = MASCOT_STAGES[stage];
+  const { def, stage, level, xp } = g.pet;
+  const next = def.stages[stage + 1];
+  const [, zh, py, name, note] = def.stages[stage];
+  const after = g.pets.list[PETS.indexOf(def) + 1];
+  const grow = next
+    ? 'En el nivel ' + next[0] + ' pasa a ' + next[1] + ' (' + next[3].toLowerCase() + '): le faltan ' + fmt(levelFloor(next[0]) - xp) + ' XP.'
+    : 'Llegó a su mejor forma. ¡Felicitaciones!' + (after ? ' Ya podés estudiar con ' + after.def.zh + '.' : '');
   return h('section', { class: 'card mascot-card' },
-    h('h2', { text: 'Tu dumpling' }),
+    h('h2', { text: 'Tu compañero' }),
     h('div', { class: 'mascot-now' }, mascotEl(g, { size: 120 }),
       h('div', {},
-        h('p', { class: 'mascot-name' }, h('b', { text: '小饺 Xiǎo Jiǎo' }), ' · ' + name + ' ', h('span', { lang: 'zh-Hans', text: zh })),
+        h('p', { class: 'mascot-name' }, zhWord(def.zh, def.py, null, 'big'), h('span', { class: 'mascot-sep', 'aria-hidden': 'true', text: '·' }), zhWord(zh, py, name)),
         h('p', { text: note }),
-        h('p', { class: 'small', text: next ? 'Crece con tu nivel. En el nivel ' + next[0] + ' pasa a ' + next[2] + ' (' + next[1] + ').' : 'Llegó a su mejor forma. ¡Felicitaciones!' }),
+        h('p', { class: 'small' }, h('b', { text: 'Nivel ' + level + '. ' }), grow),
         h('p', { class: 'muted small', text: 'Si hoy no estudiaste, tiene sueño. Cuando cumplís la meta, se pone orgulloso.' }))),
-    h('ol', { class: 'mascot-steps', 'aria-label': 'Formas del dumpling' }, MASCOT_STAGES.map(([lv, szh, sname], i) =>
-      h('li', { class: i <= stage ? 'got' : '' }, mascotEl(g, { stage: i, mood: 'happy', size: 52, still: true, locked: i > stage }),
-        h('span', { text: sname }), h('span', { class: 'muted', text: 'Nivel ' + lv })))));
+    h('ol', { class: 'mascot-steps', 'aria-label': 'Formas de ' + def.zh }, def.stages.map(([lv, szh, spy, sname], i) =>
+      h('li', { class: i <= stage ? 'got' : '' }, mascotEl(g, { pet: def.id, stage: i, mood: 'happy', size: 52, still: true, locked: i > stage }),
+        zhWord(szh, spy, sname), h('span', { class: 'muted', text: 'Nivel ' + lv })))),
+    h('h3', { class: 'pets-title', text: 'Compañeros' }),
+    h('p', { class: 'muted small', text: 'Solo crece el que está con vos. Cuando uno llega a su última forma, se suma otro.' }),
+    h('ul', { class: 'pets' }, g.pets.list.map((p, i) => {
+      const on = p === g.pet;
+      const prev = PETS[i - 1];
+      const hint = p.open ? 'Nivel ' + p.level : 'Llevá a ' + prev.zh + ' a su última forma';
+      return h('li', {}, h('button', { type: 'button', class: 'pet' + (on ? ' on' : ''), 'aria-pressed': String(on), disabled: !p.open,
+        'aria-label': p.open ? p.def.zh + ' ' + p.def.py + ', ' + p.def.food + ', nivel ' + p.level + (on ? ' (con vos)' : '') : 'Bloqueado: ' + hint,
+        onclick: () => { choosePet(p.def.id); render(); } },
+        mascotEl(g, { pet: p.def.id, stage: p.open ? p.stage : 2, mood: 'happy', size: 52, still: true, locked: !p.open }),
+        p.open ? zhWord(p.def.zh, p.def.py, p.def.food) : h('b', { class: 'zw', text: '？' }),
+        h('span', { class: 'muted', text: hint })));
+    })));
 }
 function playerCard(g) {
   const pct = Math.min(100, 100 * g.st.today / g.goal);
@@ -1926,7 +2053,9 @@ function viewSummary() {
     h('h1', { text: news.level ? '¡Nivel ' + news.level + '!' : s.fresh ? 'Ya son tuyos' : perfect ? '¡Sesión perfecta!' : 'Sesión terminada' }),
     h('p', { class: 'xp-gain' }, h('b', { text: '+' + fmt(Math.max(0, s.xp || 0)) + ' XP' }),
       s.best >= 3 ? h('span', { text: ' · mejor racha ×' + s.best }) : null),
-    news.evolved ? h('p', { class: 'evolve-note' }, '¡Tu dumpling creció! Ahora es ', h('b', { text: news.evolved[2] }), ' ', h('span', { lang: 'zh-Hans', text: news.evolved[1] }), '.') : null,
+    news.evolved ? h('p', { class: 'evolve-note' }, h('span', { text: '¡Tu ' + g.pet.def.food + ' creció! Ahora es' }), zhWord(news.evolved[1], news.evolved[2], news.evolved[3])) : null,
+    news.unlocked ? h('p', { class: 'evolve-note pet-new' }, mascotEl(g, { pet: news.unlocked.id, stage: 0, mood: 'happy', size: 44, still: true }),
+      h('span', { text: '¡Nuevo compañero!' }), zhWord(news.unlocked.zh, news.unlocked.py, 'un ' + news.unlocked.food), h('a', { href: '#perfil', text: 'Elegilo en Perfil' })) : null,
     news.medals.length ? h('ul', { class: 'medals new' }, news.medals.map(m => medalEl(m, true))) : null,
     h('div', { class: 'tiles' },
       h('div', { class: 'tile' }, h('b', { text: fmt(s.done) }), h('span', { text: plural(s.done, 'ficha repasada', 'fichas repasadas') })),
@@ -2064,6 +2193,27 @@ function viewAjustes() {
   perDay.value = String(meta.newPerDay);
   perDay.addEventListener('change', () => { meta.newPerDay = +perDay.value; touchMeta(); });
 
+  // voz
+  const voiceSel = h('select', { id: 'set-voice' });
+  const fillVoices = () => {
+    const list = zhVoices();
+    voiceSel.replaceChildren(...(list.length ? list.map(v => opt(v.name, v.name.replace(/^(Microsoft|Google) /, '') + (v.localService ? '' : ' (en línea)'))) : [opt('', audio.tts ? 'Voz de la plataforma' : 'No hay voces en chino en este dispositivo')]));
+    voiceSel.disabled = list.length < 2;
+    voiceSel.value = audio.voice ? audio.voice.name : '';
+  };
+  fillVoices();
+  try { speechSynthesis.addEventListener('voiceschanged', fillVoices); } catch (e) { /* sin voces */ }
+  const rateSel = h('select', { id: 'set-rate' }, RATES.map(([r, label]) => opt(r, label)));
+  rateSel.value = String(voicePref().rate);
+  const saveVoice = () => {
+    try { localStorage.setItem(LS_VOICE, JSON.stringify({ name: voiceSel.value, rate: +rateSel.value })); } catch (e) { /* queda para esta visita */ }
+    pickVoice();
+    if (!voicePref().name) { audio.voice = zhVoices().find(v => v.name === voiceSel.value) || audio.voice; audio.rate = +rateSel.value; }
+  };
+  voiceSel.addEventListener('change', saveVoice);
+  rateSel.addEventListener('change', saveVoice);
+  const tryVoice = h('button', { class: 'btn btn-chip', type: 'button', onclick: () => speak('你好，我是' + PET(meta.pet.on).zh + '。我们一起学习吧！') }, icon('sound'), h('span', { text: 'Probar' }));
+
   const check = (id, key, label) => {
     const box = h('input', { id, type: 'checkbox' });
     box.checked = !!meta[key];
@@ -2152,6 +2302,7 @@ function viewAjustes() {
         meta.resetAt = Date.now();
         meta.newToday = 0;
         meta.days = [];
+        meta.pet = defaultMeta().pet;
         session = null;
         saveNow();
         await resetRemote();
@@ -2177,7 +2328,9 @@ function viewAjustes() {
       check('set-pieces', 'pieces', 'Repasar también las piezas'),
       check('set-write', 'write', 'Repasar los caracteres escribiéndolos de memoria'),
       check('set-simple', 'simple', 'Tarjetas simples: mientras estudiás, solo lo esencial (carácter, lectura, significado y piezas)'),
-      check('set-audio', 'autoAudio', 'Pronunciar solo cada ficha: al aprenderla y al ver la respuesta')),
+      check('set-audio', 'autoAudio', 'Pronunciar solo cada ficha: al aprenderla y al ver la respuesta'),
+      h('div', { class: 'voice-row' }, field('Voz', voiceSel), field('Velocidad', rateSel), tryVoice),
+      h('p', { class: 'small muted', text: 'Las voces las trae tu navegador. En Edge hay voces naturales (Xiaoxiao, Yunxi…); en Windows podés sumar más en Configuración › Hora e idioma › Voz. Se guardan solo en este dispositivo.' })),
     h('section', { class: 'card' },
       h('h2', { text: 'Punto de partida' }),
       h('p', { text: 'Si ya estudiaste chino, salteá las etapas que conocés. Lo salteado igual vuelve a repaso, repartido en las próximas semanas.' }),
@@ -2278,12 +2431,13 @@ function viewReglas() {
           'En Perfil hay un calendario del mes: 火 (fuego) marca los días que estudiaste y 冰 (hielo) los que cubrió un día de descanso.',
           'Cuando se usa uno, «Hoy» te avisa.',
         ])),
-      card('Tu dumpling 小饺',
+      card('Tus compañeros',
         list([
-          [b('Crece con tu nivel: '), MASCOT_STAGES.map(([lv, zh, name]) => name + ' ' + zh + ' (nivel ' + lv + ')').join(', ') + '.'],
+          [b('Empezás con 小饺, un dumpling: '), 'crece con lo que estudiás. ' + PETS[0].stages.map(([lv, zh, py, name]) => zh + ' ' + py + ' (' + name.toLowerCase() + ', nivel ' + lv + ')').join(', ') + '.'],
+          [b('Cuando llega a su última forma, se suma otro: '), PETS.slice(1).map(p => p.zh + ' ' + p.py + ' (' + p.food + ')').join(', después ') + '. Cada uno tiene sus cinco formas.'],
+          'En Perfil elegís con quién estudiar. Solo crece el que está con vos y cada uno guarda su nivel.',
           [b('Cambia de humor: '), 'tiene sueño si hoy no estudiaste, está contento cuando ya estudiaste y se pone orgulloso cuando cumplís la meta del día.'],
           'Tocalo y te dice una frase en chino, con pinyin y traducción.',
-          'No se guarda nada aparte: todo sale de tu nivel y de lo que estudiaste hoy.',
         ])),
       card('Medallas',
         h('ul', { class: 'medals rule-medals' }, MEDALS.map(m => h('li', { class: 'medal on' },
