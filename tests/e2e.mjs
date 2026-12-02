@@ -792,11 +792,20 @@ async function mascota() {
   await p.waitFor(`document.querySelector('.mascot-card')`);
   await p.eval(`location.hash = '#reglas'`);
   await p.waitFor(`document.querySelector('.rules')`);
-  ok(await p.eval(`/Tu dumpling/.test(document.querySelector('.rules').textContent) && /Dorado 锅贴 \\(nivel 15\\)/.test(document.querySelector('.rules').textContent)`), 'Reglas explica cómo crece el dumpling');
+  ok(await p.eval(`/Tus compañeros/.test(document.querySelector('.rules').textContent) && /锅贴 guōtiē \\(dorado, nivel 15\\)/.test(document.querySelector('.rules').textContent)`), 'Reglas explica cómo crece el dumpling');
   await p.eval(`location.hash = '#perfil'`);
   await p.waitFor(`document.querySelector('.mascot-card')`);
   ok(await p.eval(`document.querySelectorAll('.mascot-steps li').length === 5 && document.querySelectorAll('.mascot-steps li.got').length === 4 &&
     /nivel 15/.test(document.querySelector('.mascot-card').textContent)`), 'Perfil muestra las cinco formas y cuándo llega la próxima');
+  ok(await p.eval(`(() => { const b = [...document.querySelectorAll('.pets .pet')]; return b.length === 4 && !b[0].disabled && b.slice(1).every(x => x.disabled); })()`), 'al principio solo está 小饺; los demás esperan');
+  // 小饺 ya llegó a Dorado (6.300 XP guardados) y ahora estudia con 小包, que lleva las 3.600 XP de las fichas.
+  await p.storage(`(() => { const m = JSON.parse(localStorage.getItem('hp1.meta')); m.pet = { on: 'bao', since: 0, xp: { jiao: 6300 } }; localStorage.setItem('hp1.meta', JSON.stringify(m)); })()`);
+  await p.goto(BASE + '#perfil');
+  await p.waitFor(`document.querySelector('.pets')`);
+  const pets = await p.eval(`(() => { const b = [...document.querySelectorAll('.pets .pet')]; const now = document.querySelector('.mascot-now .mascot'); return { open: b.map(x => !x.disabled), on: b.map(x => x.getAttribute('aria-pressed')), now: now.dataset.pet + now.dataset.stage, jiao: b[0].querySelector('.mascot').dataset.stage }; })()`);
+  ok(pets.open.join() === 'true,true,false,false' && pets.on[1] === 'true' && pets.now === 'bao3' && pets.jiao === '4', 'al llegar 小饺 a su forma final se suma 小包, que crece con su propia XP', pets);
+  await p.click('.pets li:first-child .pet');
+  ok(await until(() => p.eval(`(() => { const now = document.querySelector('.mascot-now .mascot'); const m = HP.meta().pet; return now.dataset.pet === 'jiao' && now.dataset.stage === '4' && m.on === 'jiao' && m.xp.bao === 3600 && m.since === 3600; })()`), true), 'se puede volver a 小饺: 小包 guarda lo que juntó');
   consoleErrors.push(...p.logs);
   await p.close();
 }
