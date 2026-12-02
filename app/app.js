@@ -251,10 +251,17 @@ window.HP_STROKES = (n, data) => {
   const done = shardWait.get(n);
   if (done) done(data); else shardCache.set(n, Promise.resolve(data));
 };
+const shardUrl = n => (typeof n === 'number' ? 'strokes/' : 'strokes-traditional/') + String(n).padStart(3, '0') + '.js';
+// Todos los archivos de trazos de la escritura elegida: sirve para guardarlos y estudiar sin conexión.
+function allShardUrls() {
+  const ns = new Set();
+  for (const it of ITEMS) if (it.ord != null) ns.add(Math.floor(it.ord / D.shard));
+  if (meta.script === 'traditional') for (const n of Object.values(D.tradStrokes || {})) ns.add(n);
+  return [...ns].map(shardUrl);
+}
 function loadShard(n) {
   if (shardCache.has(n)) return shardCache.get(n);
-  const folder = typeof n === 'number' ? 'strokes/' : 'strokes-traditional/';
-  const url = folder + String(n).padStart(3, '0') + '.js';
+  const url = shardUrl(n);
   const p = new Promise(resolve => {
     let settled = false;
     const finish = data => { if (settled) return; settled = true; shardWait.delete(n); resolve(data); };
@@ -430,7 +437,7 @@ function makeStage(it, opts = {}) {
 }
 
 // ============ audio ============
-const audio = { voice: null, tts: null, rate: 0.85 };
+const audio = { voice: null, tts: null, rate: 0.85, onVoices: null };
 function refreshAudioFlag() {
   document.documentElement.classList.toggle('can-speak', !!(audio.voice || audio.tts));
 }
@@ -452,6 +459,7 @@ function pickVoice() {
   audio.voice = zh.find(v => v.name === pref.name) || zh.find(v => /CN|Hans/i.test(v.lang)) || zh[0] || null;
   audio.rate = pref.rate;
   refreshAudioFlag();
+  if (audio.onVoices) audio.onVoices();
 }
 function initAudio() {
   if ('speechSynthesis' in window) {
@@ -2202,13 +2210,13 @@ function viewAjustes() {
     voiceSel.value = audio.voice ? audio.voice.name : '';
   };
   fillVoices();
-  try { speechSynthesis.addEventListener('voiceschanged', fillVoices); } catch (e) { /* sin voces */ }
+  audio.onVoices = fillVoices;
   const rateSel = h('select', { id: 'set-rate' }, RATES.map(([r, label]) => opt(r, label)));
   rateSel.value = String(voicePref().rate);
   const saveVoice = () => {
-    try { localStorage.setItem(LS_VOICE, JSON.stringify({ name: voiceSel.value, rate: +rateSel.value })); } catch (e) { /* queda para esta visita */ }
-    pickVoice();
-    if (!voicePref().name) { audio.voice = zhVoices().find(v => v.name === voiceSel.value) || audio.voice; audio.rate = +rateSel.value; }
+    audio.voice = zhVoices().find(v => v.name === voiceSel.value) || audio.voice;
+    audio.rate = +rateSel.value;
+    try { localStorage.setItem(LS_VOICE, JSON.stringify({ name: voiceSel.value, rate: audio.rate })); } catch (e) { /* queda para esta visita */ }
   };
   voiceSel.addEventListener('change', saveVoice);
   rateSel.addEventListener('change', saveVoice);
@@ -2316,6 +2324,25 @@ function viewAjustes() {
   }
   drawReset();
 
+  // sin conexión
+  const offMsg = h('span', { class: 'small muted', role: 'status' });
+  const offBtn = h('button', { class: 'btn btn-chip', type: 'button', text: 'Guardar todos los trazos', onclick: async () => {
+    const urls = allShardUrls();
+    let done = 0;
+    let failed = 0;
+    offBtn.disabled = true;
+    const next = async () => {
+      while (urls.length) {
+        const url = urls.pop();
+        try { const r = await fetch(url); if (!r.ok) failed++; } catch (e) { failed++; }
+        offMsg.textContent = 'Guardando trazos: ' + (++done) + ' archivos…';
+      }
+    };
+    await Promise.all([next(), next(), next(), next()]);
+    offBtn.disabled = false;
+    offMsg.textContent = failed ? 'Faltaron ' + failed + plural(failed, ' archivo', ' archivos') + '. Revisá la conexión y probá de nuevo.' : 'Listo: ya están todos los trazos para estudiar sin conexión.';
+  } });
+
   const field = (label, control) => h('label', { class: 'field' }, label, control);
   const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', text });
   return [h('div', { class: 'settings' },
@@ -2345,6 +2372,11 @@ function viewAjustes() {
         field('Copia de seguridad', io)),
       h('p', { class: 'small muted', role: 'status' }, ioMsg),
       resetBox),
+    offline.ok ? h('section', { class: 'card', id: 'offline-card' },
+      h('h2', { text: 'Sin conexión' }),
+      h('p', { text: 'La app queda guardada en este dispositivo: podés abrirla y estudiar sin internet. Los trazos se guardan a medida que los ves; si querés tenerlos todos de una (unos ' + (meta.script === 'traditional' ? 13 : 8) + ' MB), guardalos ahora.' }),
+      h('div', { class: 'inline' }, offBtn, offMsg),
+      h('p', { class: 'small muted', text: 'También podés instalarla como una app: en el menú del navegador, «Instalar» o «Agregar a pantalla de inicio». Sin conexión no suenan las sílabas grabadas ni se sincroniza la cuenta.' })) : null,
     h('section', { class: 'card' },
       h('h2', { text: 'Ayudanos a mejorar' }),
       h('p', { text: 'Si encontrás una traducción, un trazo o algo que no funciona, contanos. Desde cada ficha podés incluir sus datos en el reporte.' }),
@@ -2617,7 +2649,16 @@ function upgradeHero() {
     });
   });
 }
+// Copia para estudiar sin conexión (sw.js). Solo en la página publicada, que es la que trae el manifest.
+const offline = { ok: false };
+function initOffline() {
+  try {
+    if (!('serviceWorker' in navigator) || !document.querySelector('link[rel="manifest"]')) return;
+    navigator.serviceWorker.register('sw.js').then(() => { offline.ok = true; }, () => {});
+  } catch (e) { /* sin copia sin conexión */ }
+}
 async function boot() {
+  const esWait = loadGlobal('es.js', 'HP_ES').catch(() => null);
   try {
     D = await loadGlobal('data.js', 'HP_DATA');
   } catch (e) {
@@ -2625,13 +2666,14 @@ async function boot() {
     return;
   }
   // es.js trae { g: glosas, e: pistas de etimología }; hasta la v1 era solo el mapa de glosas.
-  const es = await loadGlobal('es.js', 'HP_ES').catch(() => null);
+  const es = await esWait;
   if (es && es.g && typeof es.g === 'object') { ES = es.g; ES_E = es.e || {}; }
   else if (es) ES = es;
   decode();
   loadLocal();
   rollDay();
   initAudio();
+  initOffline();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* sin API */ }
   upgradeHero();
   window.HP = { items: ITEMS, cards: () => cards, meta: () => meta, schedule, attachSync, sync, render };
