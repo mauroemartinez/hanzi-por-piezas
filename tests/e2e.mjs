@@ -818,10 +818,59 @@ async function mascota() {
   await p.close();
 }
 
+// ===================================================================== juegos
+async function juegos() {
+  console.log('\n# Juegos');
+  const p = await openPage({ width: 320, height: 568, mobile: true, dpr: 1 });
+  await p.goto(BASE);
+  const hz = await p.eval(`JSON.stringify(HP.items.slice(0, 160).map(i => i.h))`);
+  await p.storage(`(() => {
+    const now = Date.now();
+    const cards = {};
+    ${hz}.forEach(h => cards[h] = [20, 5, now + 9 * ${DAY}, now - 2 * ${DAY}, 4, 0]);
+    localStorage.clear();
+    localStorage.setItem('hp1.cards', JSON.stringify(cards));
+    localStorage.setItem('hp1.meta', JSON.stringify({ v: 2, autoAudio: false }));
+  })()`);
+  ok(await p.eval(`document.querySelectorAll('.games a.game-tile').length === 2`), 'Hoy ofrece los dos juegos cuando hay con qué jugar');
+  const state = () => p.eval(`JSON.stringify(HP.cards()) + JSON.stringify(HP.meta().days)`);
+  const fits = () => p.eval(`document.documentElement.scrollHeight <= innerHeight + 1`);
+  const before = await state();
+
+  await p.eval(`location.hash = '#jugar-parejas'`);
+  await p.waitFor(`document.querySelectorAll('.match-tile').length === 12`);
+  ok(await fits(), 'Parejas entra en una pantalla de 320×568');
+  // un error a propósito: el primer carácter con un significado que no es el suyo
+  await p.eval(`(() => { const l = document.querySelector('.match-tile.zh'); const r = [...document.querySelectorAll('.match-tile.tx')].find(x => x.dataset.h !== l.dataset.h); l.click(); r.click(); })()`);
+  ok(await p.eval(`HP.session().misses === 1 && /1 error/.test(document.querySelector('.game-head .step').textContent)`), 'una pareja equivocada cuenta como error');
+  await p.eval(`document.querySelectorAll('.match-tile.zh').forEach(l => { l.click(); [...document.querySelectorAll('.match-tile.tx')].find(x => x.dataset.h === l.dataset.h).click(); })`);
+  ok(await until(() => p.eval(`/Juego terminado/.test(document.querySelector('.summary h1')?.textContent || '')`), true), 'al unir todas las parejas termina el juego');
+  ok(await p.eval(`/完成了/.test(document.querySelector('.summary .cheer').textContent)`) && await fits(), 'el final festeja en chino y entra en una pantalla');
+
+  await p.eval(`location.hash = '#jugar-armar'`);
+  await p.waitFor(`document.querySelectorAll('.build-tile').length === 6`);
+  ok(await fits(), 'Armar entra en una pantalla de 320×568');
+  await p.eval(`(() => { const s = HP.session(); [...document.querySelectorAll('.build-tile')].find(t => !s.leaves.includes(t.dataset.ch)).click(); })()`);
+  ok(await p.eval(`HP.session().misses === 1`), 'una pieza que no va cuenta como error');
+  for (let i = 0; i < 5; i++) {
+    await p.eval(`(() => { const s = HP.session(); document.querySelectorAll('.build-tile').forEach(t => { if (s.leaves.includes(t.dataset.ch)) t.click(); }); })()`);
+    if (!i) ok(await p.eval(`HP.session().revealed && document.querySelector('.build-sum').textContent.endsWith('= ' + HP.session().items[0].h) && !document.querySelector('.session-foot .btn').disabled`), 'con todas las piezas aparece el carácter armado');
+    await p.eval(`document.querySelector('.session-foot .btn').click()`);
+  }
+  ok(await until(() => p.eval(`/Juego terminado/.test(document.querySelector('.summary h1')?.textContent || '')`), true) && await fits(), 'después de cinco caracteres termina Armar, en una pantalla');
+  ok(await state() === before, 'jugar no cambia las fichas ni los días de estudio');
+  ok(await p.eval(`(() => { const g = JSON.parse(localStorage.getItem('hp1.games')); return g.parejas.misses === 1 && g.armar.misses === 1; })()`), 'se guarda la mejor partida de cada juego');
+  await p.eval(`location.hash = '#reglas'`);
+  await p.waitFor(`document.querySelector('.rules')`);
+  ok(await p.eval(`/Juegos/.test(document.querySelector('.rules').textContent) && /no dan XP/.test(document.querySelector('.rules').textContent)`), 'Reglas explica los juegos');
+  consoleErrors.push(...p.logs);
+  await p.close();
+}
+
 // =====================================================================
 let crashed = null;
 try {
-  const parts = [busqueda, repaso, racha, favoritos, volver, pantalla, tradicional, escritura, pestanas, copias, deshacerSincronizado, sinConexion, perfilYGramatica, frasesYCalendario, mascota];
+  const parts = [busqueda, repaso, racha, favoritos, volver, pantalla, tradicional, escritura, pestanas, copias, deshacerSincronizado, sinConexion, perfilYGramatica, frasesYCalendario, mascota, juegos];
   const names = process.argv.slice(2);
   if (names.some(name => !parts.some(part => part.name === name))) throw new Error('Sección desconocida. Opciones: ' + parts.map(p => p.name).join(', '));
   await start();

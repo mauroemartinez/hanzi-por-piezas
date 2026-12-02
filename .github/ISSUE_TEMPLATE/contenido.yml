@@ -1,0 +1,23 @@
+name: Corregir o sumar contenido
+description: Una traducción, un pinyin, una oración de ejemplo o una frase hecha.
+labels: [contenido]
+body:
+  - type: input
+    id: ficha
+    attributes:
+      label: Ficha o frase
+      description: El hanzi y el pinyin, tal como aparecen en la app.
+      placeholder: 好 hǎo
+    validations:
+      required: true
+  - type: textarea
+    id: ahora
+    attributes:
+      label: ¿Qué dice ahora?
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: ¿Qué debería decir?
+      description: Si podés, contá de dónde sale (un diccionario, un hablante nativo).
+    validations:
+      required: true

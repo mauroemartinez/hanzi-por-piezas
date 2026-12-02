@@ -1798,7 +1798,7 @@ function viewHoy() {
 
   const note = h('p', { class: 'foot-note', 'data-sync': '1', text: SYNC_TEXT[sync.state] });
   return [st.learned ? playerCard(g) : HERO,
-    h('div', { class: 'dash' }, h('div', { class: 'dash-main' }, h('div', { class: 'actions' }, review, learn), st.learned ? medals : null, st.learned ? fraseDelDia() : null), path),
+    h('div', { class: 'dash' }, h('div', { class: 'dash-main' }, h('div', { class: 'actions' }, review, learn), st.learned ? gamesCard(st.learned) : null, st.learned ? medals : null, st.learned ? fraseDelDia() : null), path),
     note];
 }
 
@@ -2123,6 +2123,244 @@ function viewSummary() {
     s.prev && s.prev.undo
       ? h('button', { class: 'btn btn-quiet', type: 'button', onclick: undoGrade }, icon('undo'), 'Deshacer la última nota')
       : null)];
+}
+
+// ============ minijuegos: práctica libre con lo que ya aprendiste ============
+// No tocan las fichas ni los repasos, así que no dan XP ni cuentan para la racha: son otra
+// manera de mirar lo aprendido. Solo se guarda el mejor resultado de cada uno, en este dispositivo.
+const LS_GAMES = 'hp1.games';
+const GAME_PAIRS = 6;          // parejas por tablero
+const GAME_ROUNDS = 5;         // caracteres por partida de Armar
+const GAME_TRAY = 6;           // piezas a la vista en Armar
+const GAMES = {
+  parejas: { zh: '配对', py: 'pèiduì', es: 'Parejas', en: 'Pairs', how: 'Uní cada carácter con su significado.' },
+  armar: { zh: '拼字', py: 'pīnzì', es: 'Armar', en: 'Build', how: 'Elegí las piezas que forman el carácter.' },
+};
+const isSingle = it => [...it.h].length === 1;
+function gameBest(id) {
+  const all = lsGet(LS_GAMES);
+  const b = isObject(all) ? all[id] : null;
+  return isObject(b) && Number.isSafeInteger(b.misses) && b.misses >= 0 && Number.isSafeInteger(b.ms) && b.ms >= 0 ? b : null;
+}
+function saveBest(id, best) {
+  const all = lsGet(LS_GAMES);
+  lsSet(LS_GAMES, Object.assign(isObject(all) ? all : {}, { [id]: best }));
+}
+const secs = ms => Math.max(1, Math.round(ms / 1000));
+const bestText = b => (b.misses ? b.misses + plural(b.misses, ' error', ' errores') : 'sin errores') + ' · ' + secs(b.ms) + ' s';
+// Parejas: fichas aprendidas, cada una con un significado distinto para que no haya dos respuestas válidas.
+function pairPool() {
+  const seen = new Set();
+  return shuffle(learnedItems()).filter(it => {
+    const g = shortGloss(it, 1);
+    if (!g || seen.has(g)) return false;
+    seen.add(g);
+    return true;
+  });
+}
+// Armar: caracteres aprendidos que se escriben con 2 a 4 piezas, todas de la lista.
+function buildPool() {
+  return learnedItems().filter(it => {
+    if ((it.kind !== 1 && it.kind !== 3) || !isSingle(it)) return false;
+    const leaves = leafList(it);
+    return leaves.length >= 2 && leaves.length <= 4 && leaves.every(ch => BY_H.has(ch));
+  });
+}
+function armarRound(s) {
+  const it = s.items[s.idx];
+  const leaves = leafList(it);
+  const free = o => isSingle(o) && o !== it && !leaves.includes(o.h);
+  const others = shuffle(learnedItems().filter(free));
+  // con pocas fichas aprendidas, las piezas de relleno salen del principio de la lista
+  for (const o of ITEMS) { if (others.length >= GAME_TRAY) break; if (free(o) && !others.includes(o)) others.push(o); }
+  s.leaves = leaves;
+  s.tray = shuffle([...leaves, ...others.slice(0, Math.max(2, GAME_TRAY - leaves.length)).map(o => o.h)]);
+  s.picked = new Set();
+  s.revealed = false;
+}
+function startGame(id) {
+  if (id === 'parejas') {
+    const items = pairPool().slice(0, GAME_PAIRS);
+    if (items.length < GAME_PAIRS) return null;
+    return { type: 'game', game: id, items, right: shuffle(items.slice()), done: new Set(), pick: null, misses: 0, t0: 0, end: null };
+  }
+  if (id === 'armar') {
+    const items = shuffle(buildPool()).slice(0, GAME_ROUNDS);
+    if (items.length < GAME_ROUNDS) return null;
+    const s = { type: 'game', game: id, items, idx: 0, misses: 0, t0: 0, end: null };
+    armarRound(s);
+    return s;
+  }
+  return null;
+}
+function gameOver(s) {
+  const ms = s.t0 ? Date.now() - s.t0 : 0;
+  const best = gameBest(s.game);
+  const record = !best || s.misses < best.misses || (s.misses === best.misses && ms < best.ms);
+  if (record) saveBest(s.game, { misses: s.misses, ms });
+  s.end = { ms, misses: s.misses, record: record && !!best };
+  render();
+}
+function gameNext() {
+  const s = session;
+  if (!s || s.type !== 'game' || s.game !== 'armar' || !s.revealed || s.end) return;
+  if (s.idx + 1 < s.items.length) { s.idx++; armarRound(s); render(); } else gameOver(s);
+}
+const missText = n => (n ? n + plural(n, ' error', ' errores') : 'Sin errores');
+function nope(el) {              // «no»: la ficha tiembla un instante
+  el.classList.remove('no');
+  void el.offsetWidth;
+  el.classList.add('no');
+}
+function gameHead(s, right) {
+  const def = GAMES[s.game];
+  return h('div', { class: 'session-head game-head' },
+    h('a', { class: 'btn btn-quiet', href: '#hoy' }, icon('back'), 'Salir'),
+    zhWord(def.zh, def.py, tr(def.es, def.en), 'game-name'),
+    right);
+}
+function viewParejas(s) {
+  const status = h('span', { class: 'step', role: 'status', text: missText(s.misses) });
+  const tiles = { l: new Map(), r: new Map() };
+  const paint = () => {
+    for (const side of ['l', 'r']) {
+      for (const [it, el] of tiles[side]) {
+        const done = s.done.has(it.h);
+        el.classList.toggle('on', !!s.pick && s.pick.side === side && s.pick.it === it);
+        el.classList.toggle('done', done);
+        el.disabled = done;
+      }
+    }
+  };
+  const tap = (side, it) => {
+    if (s.done.has(it.h) || s.end) return;
+    if (!s.t0) s.t0 = Date.now();
+    const pick = s.pick;
+    if (!pick || pick.side === side) { s.pick = pick && pick.it === it ? null : { side, it }; paint(); return; }
+    s.pick = null;
+    if (pick.it === it) {
+      s.done.add(it.h);
+      if (meta.autoAudio) speak(it.h);
+      paint();
+      if (s.done.size === s.items.length) setTimeout(() => { if (session === s) gameOver(s); }, reducedMotion() ? 0 : 600);
+    } else {
+      s.misses++;
+      status.textContent = missText(s.misses);
+      paint();
+      nope(tiles[side].get(it));
+      nope(tiles[pick.side].get(pick.it));
+    }
+  };
+  const tile = (side, it) => {
+    const el = h('button', { type: 'button', class: 'match-tile ' + (side === 'l' ? 'zh' : 'tx'), 'data-h': it.h, onclick: () => tap(side, it) },
+      side === 'l'
+        ? [h('b', { lang: scriptLang(), text: selectedHanzi(it) }), h('span', { class: 'zw-py', text: it.py })]
+        : h('span', { text: shortGloss(it, 1) }));
+    tiles[side].set(it, el);
+    return el;
+  };
+  const board = h('div', { class: 'match' }, s.items.map((it, i) => [tile('l', it), tile('r', s.right[i])]));
+  paint();
+  return [gameHead(s, status), h('section', { class: 'panel game' }, h('p', { class: 'muted small game-how', text: GAMES.parejas.how }), board)];
+}
+function viewArmar(s) {
+  const it = s.items[s.idx];
+  const n = s.items.length;
+  const status = h('span', { class: 'step', role: 'status' });
+  const cell = h('div', { class: 'cell' });
+  const sum = h('p', { class: 'build-sum', lang: 'zh-Hans', 'aria-live': 'polite' });
+  const hint = h('p', { class: 'muted small build-hint' });
+  const next = h('button', { class: 'btn btn-primary', type: 'button', onclick: gameNext }, s.idx + 1 < n ? 'Siguiente' : 'Terminar', keyHint('Enter'));
+  const tiles = new Map();
+  const paint = () => {
+    status.textContent = (s.idx + 1) + ' de ' + n + (s.misses ? ' · ' + missText(s.misses) : '');
+    for (const [ch, el] of tiles) {
+      const on = s.picked.has(ch);
+      el.classList.toggle('on', on);
+      el.style.color = on ? pieceVar(s.leaves.indexOf(ch)) : '';
+      el.disabled = on || s.revealed;
+    }
+    // la cuenta se arma a medida que aparecen las piezas: 女 + 子 = 好
+    sum.replaceChildren(...s.leaves.flatMap((ch, i) => [i ? ' + ' : '', s.picked.has(ch) ? h('b', { style: 'color:' + pieceVar(i), text: ch }) : '？']),
+      s.revealed ? ' = ' : '', s.revealed ? h('b', { text: it.h }) : '');
+    next.disabled = !s.revealed;
+    hint.textContent = s.revealed ? s.leaves.map(ch => ch + ' ' + shortGloss(BY_H.get(ch), 1)).join(' · ') : '';
+    if (!s.revealed) { cell.replaceChildren(h('span', { class: 'cell-text', text: '？' })); return; }
+    cell.replaceChildren(h('span', { class: 'cell-text', lang: 'zh-Hans', text: it.h }));
+    strokesFor(it.h).then(d => {
+      if (!d || session !== s || s.items[s.idx] !== it) return;
+      cell.replaceChildren(glyphSvg(d, i => (d.g[i] >= 0 && d.g[i] < s.leaves.length ? pieceVar(d.g[i]) : 'var(--ink)')));
+    });
+  };
+  const tap = ch => {
+    if (s.revealed || s.picked.has(ch)) return;
+    if (!s.t0) s.t0 = Date.now();
+    if (s.leaves.includes(ch)) {
+      s.picked.add(ch);
+      if (s.picked.size === s.leaves.length) { s.revealed = true; if (meta.autoAudio) speak(it.h); }
+      paint();
+      if (s.revealed) next.focus({ preventScroll: true });
+    } else {
+      s.misses++;
+      paint();
+      nope(tiles.get(ch));
+    }
+  };
+  const tray = h('div', { class: 'build-tray' }, s.tray.map(ch => {
+    const piece = BY_H.get(ch);
+    const el = h('button', { type: 'button', class: 'build-tile', lang: 'zh-Hans', 'data-ch': ch, title: piece ? shortGloss(piece, 1) : null, text: ch, onclick: () => tap(ch) });
+    tiles.set(ch, el);
+    return el;
+  }));
+  paint();
+  return [gameHead(s, status),
+    h('section', { class: 'panel game build' },
+      h('div', { class: 'build-ask' }, h('p', { class: 'reading', text: it.py }), h('p', { class: 'build-gloss', text: shortGloss(it, 2) })),
+      h('div', { class: 'cells one' }, cell), sum, tray, hint),
+    h('div', { class: 'session-foot' }, next)];
+}
+function viewGameEnd(s) {
+  const g = gameState();
+  const clean = !s.end.misses;
+  const cheer = clean ? ['全对！', 'Quán duì!', tr('¡Sin errores!', 'No mistakes!')] : ['完成了！', 'Wánchéng le!', tr('¡Juego terminado!', 'Game complete!')];
+  const best = gameBest(s.game);
+  const again = () => { session = startGame(s.game); if (session) render(); else location.hash = 'hoy'; };
+  return [h('section', { class: 'panel summary' },
+    clean || s.end.record ? confetti() : null,
+    h('div', { class: 'summary-top' }, mascotEl(g, { mood: 'proud', size: 76 }),
+      h('span', { class: 'stamp', lang: 'zh-Hans', 'aria-hidden': 'true', title: clean ? '棒 bàng: ' + tr('¡genial!', 'great!') : '好 hǎo: ' + tr('bien', 'good'), text: clean ? '棒' : '好' }),
+      zhWord(cheer[0], cheer[1], null, 'cheer')),
+    h('h1', { text: cheer[2] }),
+    s.end.record ? h('p', { class: 'evolve-note' }, zhWord('新纪录！', 'Xīn jìlù!', tr('¡Nuevo récord!', 'New record!'))) : null,
+    h('div', { class: 'tiles' },
+      h('div', { class: 'tile' }, h('b', { text: fmt(secs(s.end.ms)) }), h('span', { text: plural(secs(s.end.ms), 'segundo', 'segundos') })),
+      h('div', { class: 'tile' }, h('b', { text: fmt(s.end.misses) }), h('span', { text: plural(s.end.misses, 'error', 'errores') }))),
+    best ? h('p', { class: 'muted', text: 'Tu mejor partida: ' + bestText(best) + '.' }) : null,
+    h('p', { class: 'muted small', text: 'Los juegos son práctica libre: no cambian tus repasos ni tu racha.' }),
+    h('div', { class: 'session-foot' },
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: again, text: 'Jugar otra vez' }),
+      h('a', { class: 'btn btn-ghost', href: '#hoy', text: 'Volver a Hoy' })))];
+}
+function viewGame() {
+  const s = session;
+  return s.end ? viewGameEnd(s) : s.game === 'parejas' ? viewParejas(s) : viewArmar(s);
+}
+// La tarjeta de Hoy: cada juego se abre cuando ya hay con qué jugar.
+function gamesCard(learned) {
+  const buildable = buildPool().length;
+  const tile = (id, ready, need) => {
+    const def = GAMES[id];
+    const best = gameBest(id);
+    const body = [zhWord(def.zh, def.py, tr(def.es, def.en)), h('span', { class: 'game-info' }, h('span', { class: 'game-how', text: def.how }),
+      h('span', { class: 'muted small', text: ready ? (best ? 'Mejor: ' + bestText(best) : 'Todavía sin jugar') : need }))];
+    return ready ? h('a', { class: 'game-tile', href: '#jugar-' + id }, body) : h('div', { class: 'game-tile off' }, body);
+  };
+  return h('section', { class: 'path games' },
+    h('h2', { text: 'Jugar' }),
+    h('p', { class: 'muted small', text: 'Práctica libre con lo que ya aprendiste. No cambia tus repasos ni tu racha.' }),
+    h('div', { class: 'game-tiles' },
+      tile('parejas', learned >= GAME_PAIRS, 'Aprendé ' + GAME_PAIRS + ' fichas para jugar.'),
+      tile('armar', buildable >= GAME_ROUNDS, 'Aprendé ' + GAME_ROUNDS + ' caracteres con piezas para jugar.')));
 }
 
 // ============ vista: Lista ============
@@ -2523,6 +2761,13 @@ function viewReglas() {
           h('span', { class: 'medal-py', text: m[4] }),
           h('span', { class: 'medal-t' }, h('b', { text: medalName(m) }), h('br'), medalHow(m))))),
         p('Se ganan solas: dependen de tu progreso. Las de racha, favoritos, meta del día y memoria de hierro siguen lo que tenés hoy; las demás no se pierden.')),
+      card('Juegos',
+        list([
+          [b('配对 Parejas: '), 'uní ' + GAME_PAIRS + ' caracteres o palabras con su significado. Al acertar, aparece el pinyin.'],
+          [b('拼字 Armar: '), 'ves la lectura y el significado, y elegís las piezas que forman el carácter. Son ' + GAME_ROUNDS + ' por partida.'],
+          'Se juega con lo que ya aprendiste. Son práctica libre: no dan XP, no cambian tus repasos y no cuentan para la racha.',
+          'Se guarda tu mejor partida de cada juego (menos errores y, si empatan, menos tiempo), solo en este dispositivo.',
+        ])),
       card('Favoritos y repasos especiales',
         list([
           'La estrella ☆ de cada ficha la marca como favorita.',
@@ -2619,6 +2864,7 @@ function render(keepScroll) {
   else if (session && session.type === 'learn') nodes = viewLearn();
   else if (session && session.type === 'review') nodes = viewReview();
   else if (session && session.type === 'summary') nodes = viewSummary();
+  else if (session && session.type === 'game') nodes = viewGame();
   else nodes = viewHoy();
   APP.replaceChildren(...nodes.filter(Boolean));
   if (!keepScroll) window.scrollTo(0, 0);
@@ -2637,11 +2883,14 @@ function route() {
       const items = fav ? shuffle(favItems()) : hardItems();
       session = items.length ? newReview(items, false, fav ? 'Favoritos' : 'Difíciles') : null;
     }
+  } else if (name.startsWith('jugar-')) {
+    const id = name.slice(6);
+    if (!session || session.type !== 'game' || session.game !== id) session = startGame(id);
   } else {
     session = null;
   }
-  if ((name === 'aprender' || name.startsWith('repasar')) && !session) { location.replace('#hoy'); return; }
-  current = name.startsWith('repasar') ? 'repasar' : ['lista', 'ajustes', 'reglas', 'perfil', 'gramatica', 'frases', 'aprender'].includes(name) ? name : 'hoy';
+  if ((name === 'aprender' || name.startsWith('repasar') || name.startsWith('jugar-')) && !session) { location.replace('#hoy'); return; }
+  current = name.startsWith('repasar') ? 'repasar' : name.startsWith('jugar-') ? 'jugar' : ['lista', 'ajustes', 'reglas', 'perfil', 'gramatica', 'frases', 'aprender'].includes(name) ? name : 'hoy';
   render();
 }
 document.addEventListener('keydown', e => {
@@ -2656,6 +2905,7 @@ document.addEventListener('keydown', e => {
   }
   if (e.ctrlKey || e.metaKey || e.repeat) return;
   if (tag && /^(BUTTON|A)$/.test(tag) && (e.key === 'Enter' || e.key === ' ')) return;   // Enter y espacio son del botón enfocado
+  if (session.type === 'game') { if (e.key === 'Enter' && session.revealed) { e.preventDefault(); gameNext(); } return; }
   if ((e.key === 'f' || e.key === 'F') && (session.type === 'learn' || (session.type === 'review' && session.revealed))) {
     const star = document.querySelector('main .star');
     if (star) { e.preventDefault(); star.click(); }
@@ -2725,7 +2975,7 @@ async function boot() {
   initOffline();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* sin API */ }
   upgradeHero();
-  window.HP = { items: ITEMS, cards: () => cards, meta: () => meta, schedule, attachSync, sync, render };
+  window.HP = { items: ITEMS, cards: () => cards, meta: () => meta, session: () => session, schedule, attachSync, sync, render };
   celebrate(gameState());
   window.addEventListener('hashchange', route);
   route();

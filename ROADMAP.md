@@ -56,7 +56,10 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 - [ ] **Más compañeros**: después de 饼饼, otros platos (粽子, 馒头…) con sus cinco formas.
 - [ ] Una onda todavía más china, sin perder la base del estilo.
 - [ ] **Sin conexión, lo que falta**: las sílabas grabadas no suenan sin red.
-- [ ] **Minijuegos**: armar el carácter con sus piezas, emparejar hanzi y significado.
+- [ ] **Más juegos**: escuchar y elegir el carácter, reconocer el tono, ordenar una
+      oración. Los dos primeros ya están (ver «Hecho»).
+- [ ] **La app entera en inglés**: hoy el inglés cubre los significados y los
+      festejos; botones, Reglas y Ajustes están solo en español.
 
 ## Hecho
 
@@ -88,6 +91,14 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 - Se puede instalar como app y abrir sin conexión (`app/sw.js`: con red siempre pide
   lo nuevo; sin red usa la última copia). En Ajustes se guardan todos los trazos, y
   Hanzi Writer va incluido en la app para animar y practicar sin red.
+- Festejos y logros en chino, pinyin y traducción: resumen de sesión, medallas,
+  meta del día y compañeros.
+- Juegos de práctica libre: 配对 Parejas (carácter y significado) y 拼字 Armar
+  (elegir las piezas de un carácter). No cambian las fichas ni la racha; guardan
+  la mejor partida en el dispositivo.
+- Documentación para colaborar: [CONTRIBUTING](CONTRIBUTING.md) con el paso a paso
+  de un pull request y [docs/arquitectura.md](docs/arquitectura.md) con el mapa
+  del código y recetas.
 - Búsqueda por pinyin con tonos en número (`hao3`).
 - Copia del progreso como archivo y varias pestañas a la vez sin pisarse.
 - Estilo Globalaize, tablero de dos columnas en la compu y barra de pestañas en el celu.
