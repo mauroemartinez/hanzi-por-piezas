@@ -156,6 +156,14 @@ const shortGloss = (it, n = 2) => senses(it).list.slice(0, n).join('; ');
 const levelLabel = it => (it.level ? D.bands[it.level - 1] : 'Extra');
 // Pista de etimología, en español si está traducida.
 const hintOf = it => (it.x.e ? (meta.lang === 'es' && ES_E[it.h]) || it.x.e[1] : '');
+const selectedHanzi = it => (meta.script === 'traditional' && it.x.t) || it.h;
+const scriptLang = () => meta.script === 'traditional' ? 'zh-Hant' : 'zh-Hans';
+function alternateHanzi(it) {
+  if (!it.x.t) return null;
+  const traditional = meta.script === 'traditional';
+  return h('span', { class: 'writing-variant' }, traditional ? 'Simplificado ' : 'Tradicional ',
+    h('b', { class: 'zh', lang: traditional ? 'zh-Hans' : 'zh-Hant', text: traditional ? it.h : it.x.t }));
+}
 
 // Búsqueda: 0 coincide el hanzi, 1 pinyin exacto, 2 empieza igual, 3 pinyin lo contiene,
 // 4 aparece en el significado; -1 no coincide. El pinyin se compara sin tonos, salvo
@@ -220,7 +228,7 @@ function searchQuery(text) {
   return { q, py, tones: toneQuery(py) };
 }
 function searchTier(it, s) {
-  if (it.h.includes(s.q)) return 0;
+  if (it.h.includes(s.q) || it.x.t?.includes(s.q)) return 0;
   const k = searchKeys(it);
   if (s.tones) return toneTier(it, s.tones) || (k.gloss.includes(s.q) ? 4 : -1);
   if (k.main === s.py) return 1;
@@ -245,7 +253,8 @@ window.HP_STROKES = (n, data) => {
 };
 function loadShard(n) {
   if (shardCache.has(n)) return shardCache.get(n);
-  const url = 'strokes/' + String(n).padStart(3, '0') + '.js';
+  const folder = typeof n === 'number' ? 'strokes/' : 'strokes-traditional/';
+  const url = folder + String(n).padStart(3, '0') + '.js';
   const p = new Promise(resolve => {
     let settled = false;
     const finish = data => { if (settled) return; settled = true; shardWait.delete(n); resolve(data); };
@@ -257,10 +266,15 @@ function loadShard(n) {
   shardCache.set(n, p);
   return p;
 }
-function strokesFor(ch) {
+function strokeShard(ch) {
+  if (D.tradStrokes?.[ch] != null) return D.tradStrokes[ch];
   const it = BY_H.get(ch);
-  if (!it || it.ord == null) return Promise.resolve(null);
-  return loadShard(Math.floor(it.ord / D.shard)).then(o => o[ch] || null);
+  if (it?.ord == null || D.missingStrokes?.includes(ch)) return null;
+  return Math.floor(it.ord / D.shard);
+}
+function strokesFor(ch) {
+  const shard = strokeShard(ch);
+  return shard == null ? Promise.resolve(null) : loadShard(shard).then(o => o[ch] || null);
 }
 function glyphSvg(data, colorOf) {
   const svg = svgEl('svg', { viewBox: '0 0 1024 1024', class: 'glyph-svg', 'aria-hidden': 'true' });
@@ -297,9 +311,11 @@ const liveStages = [];
 const dialogStages = [];
 
 function makeStage(it, opts = {}) {
-  const chars = [...it.h];
+  const original = [...it.h];
+  const chars = [...selectedHanzi(it)];
   const single = chars.length === 1;
-  const leaves = single ? leafList(it) : [];
+  // Los colores de las piezas corresponden a la descomposición de la forma simplificada.
+  const leaves = single && chars[0] === it.h ? leafList(it) : [];
   const uniq = [...new Set(chars)];
   const neutral = !!opts.neutral;
   const data = chars.map(() => null);
@@ -309,11 +325,11 @@ function makeStage(it, opts = {}) {
   const row = h('div', { class: 'cells ' + (single ? 'one' : 'n' + Math.min(4, chars.length)) });
   const note = h('div', { class: 'stage-note' });
   const el = h('div', { class: 'stage' }, row, note);
-  const cells = chars.map(ch => {
-    const target = BY_H.get(ch);
+  const cells = chars.map((ch, idx) => {
+    const target = BY_H.get(chars.length === original.length ? original[idx] : ch);
     const cell = single || neutral || !target
-      ? h('div', { class: 'cell' })
-      : h('button', { class: 'cell', type: 'button', 'aria-label': 'Ver ' + ch, onclick: () => openDetail(target) });
+      ? h('div', { class: 'cell', lang: scriptLang() })
+      : h('button', { class: 'cell', type: 'button', lang: scriptLang(), 'aria-label': 'Ver ' + ch, onclick: () => openDetail(target) });
     row.append(cell);
     return cell;
   });
@@ -326,10 +342,16 @@ function makeStage(it, opts = {}) {
   }
   function paint(idx) {
     if (data[idx]) {
-      cells[idx].replaceChildren(glyphSvg(data[idx], i => colorFor(idx, i)));
+      const glyph = glyphSvg(data[idx], i => colorFor(idx, i));
+      if (cells[idx].tagName !== 'BUTTON') {
+        glyph.removeAttribute('aria-hidden');
+        glyph.setAttribute('role', 'img');
+        glyph.setAttribute('aria-label', chars[idx]);
+      }
+      cells[idx].replaceChildren(glyph);
     } else {
       const cls = 'cell-text' + (!neutral && !single ? ' c' + (uniq.indexOf(chars[idx]) % 6) : '');
-      cells[idx].replaceChildren(h('span', { class: cls, lang: 'zh-Hans', text: chars[idx] }));
+      cells[idx].replaceChildren(h('span', { class: cls, text: chars[idx] }));
     }
   }
   function paintAll() { cells.forEach((_, i) => paint(i)); }
@@ -469,7 +491,7 @@ let meta = defaultMeta();
 let saveTimer = 0;
 
 function defaultMeta() {
-  return { v: 2, lang: 'es', newPerDay: 15, autoAudio: true, simple: false, pieces: true, write: false, day: '', newToday: 0, newUpdated: 0, days: [], favs: {}, resetAt: 0, updated: 0 };
+  return { v: 2, lang: 'es', script: 'simplified', newPerDay: 15, autoAudio: true, simple: false, pieces: true, write: false, day: '', newToday: 0, newUpdated: 0, days: [], favs: {}, resetAt: 0, updated: 0 };
 }
 function validRec(r) {
   return Array.isArray(r) && r.length >= 6 && r.length <= 7 && r.every(Number.isFinite)
@@ -485,6 +507,7 @@ function cleanMeta(input) {
   const out = {};
   if (!isObject(input)) return out;
   if (input.lang === 'es' || input.lang === 'en') out.lang = input.lang;
+  if (input.script === 'simplified' || input.script === 'traditional') out.script = input.script;
   if ([5, 10, 15, 20, 30, 50].includes(input.newPerDay)) out.newPerDay = input.newPerDay;
   for (const k of ['autoAudio', 'simple', 'pieces', 'write']) if (typeof input[k] === 'boolean') out[k] = input[k];
   for (const k of ['v', 'newToday', 'newUpdated', 'resetAt', 'updated']) if (Number.isSafeInteger(input[k]) && input[k] >= 0) out[k] = input[k];
@@ -530,7 +553,7 @@ function setCard(hz, rec) {
   const stamp = Math.max(Date.now(), cards[hz] ? editedAt(cards[hz]) + 1 : 0, editedAt(rec));
   cards[hz] = [...rec.slice(0, 6), stamp]; saveSoon(); markDirty(hz);
 }
-const SETTINGS = ['lang', 'newPerDay', 'autoAudio', 'simple', 'pieces', 'write'];
+const SETTINGS = ['lang', 'script', 'newPerDay', 'autoAudio', 'simple', 'pieces', 'write'];
 
 // Dos copias del progreso (la de la cuenta, o la que guardó otra pestaña) se combinan siempre
 // igual: gana la ficha editada más tarde y no sobrevive nada anterior al último reinicio.
@@ -937,9 +960,9 @@ function dueItems() {
 }
 
 // ============ piezas de interfaz ============
-function pieceChip(ch, colorIdx) {
+function pieceChip(ch, colorIdx, display = ch, lang = 'zh-Hans') {
   const t = BY_H.get(ch);
-  const hz = h('span', { class: 'chip-h c' + (colorIdx % 6), lang: 'zh-Hans', text: ch });
+  const hz = h('span', { class: 'chip-h c' + (colorIdx % 6), lang, text: display });
   if (!t) return h('span', { class: 'chip static', title: 'Pieza menor, sin ficha propia' }, hz);
   return h('button', { class: 'chip', type: 'button', onclick: () => openDetail(t) }, hz,
     h('span', { class: 'chip-t' },
@@ -947,7 +970,7 @@ function pieceChip(ch, colorIdx) {
       h('span', { class: 'chip-g', text: shortGloss(t, 1) })));
 }
 function miniButton(it) {
-  return h('button', { class: 'mini', type: 'button', lang: 'zh-Hans', title: it.py + ' · ' + shortGloss(it, 1), text: it.h, onclick: () => openDetail(it) });
+  return h('button', { class: 'mini', type: 'button', lang: scriptLang(), title: it.py + ' · ' + shortGloss(it, 1), text: selectedHanzi(it), onclick: () => openDetail(it) });
 }
 function readingLine(it) {
   const p = h('p', { class: 'reading', text: it.py || '—' });
@@ -967,6 +990,7 @@ function infoBlock(it, opts) {
   const full = !!opts.full;
   const compact = !!opts.compact;
   const single = [...it.h].length === 1;
+  const changedForm = selectedHanzi(it) !== it.h;
   const info = h('div', { class: 'info' });
   const strokeBadge = h('span', { class: 'badge', hidden: true });
   info.append(h('div', { class: 'tags' },
@@ -975,7 +999,10 @@ function infoBlock(it, opts) {
     h('span', { class: 'badge', text: 'n.º ' + fmt(it.i + 1) }),
     strokeBadge,
     starButton(it)));
-  info.append(readingLine(it), sensesList(it, full ? 12 : compact ? 3 : 5));
+  const reading = readingLine(it);
+  const alternate = alternateHanzi(it);
+  if (alternate) reading.append(alternate);
+  info.append(reading, sensesList(it, full ? 12 : compact ? 3 : 5));
   const ahead = it.kind !== 0 && (it.level ? it.level > it.band : it.band < D.bands.length);
   if (ahead && USED[it.i].length && !compact) {
     info.append(h('p', { class: 'origin' }, 'Aparece en la etapa ' + D.bands[it.band - 1] + ' porque hace falta para escribir ',
@@ -995,14 +1022,18 @@ function infoBlock(it, opts) {
     info.append(h('div', { class: 'forms' }, it.x.f.slice(0, full ? 6 : 2).map(f =>
       h('p', {}, h('b', { text: f[0] + '  ' }), f[1].slice(0, full ? 8 : 3).join('; ')))));
   }
-  const parts = single ? leafList(it) : [...new Set([...it.h])];
+  // La composición y la etimología de la ficha describen su forma simplificada.
+  const original = [...it.h];
+  const form = [...selectedHanzi(it)];
+  const parts = single ? (changedForm ? [] : leafList(it)) : [...new Set(form)];
   if (parts.length) {
     info.append(h('div', { class: 'sub' },
       h('h3', { text: single ? 'Piezas' : 'Caracteres' }),
-      h('div', { class: 'chips' }, parts.map((ch, i) => pieceChip(ch, i)))));
+      h('div', { class: 'chips' }, parts.map((ch, i) => single ? pieceChip(ch, i)
+        : pieceChip(original[form.indexOf(ch)] || ch, i, ch, scriptLang())))));
   }
   if (compact) return { info, strokeBadge };
-  if (single && it.x.e) {
+  if (single && !changedForm && it.x.e) {
     const [type, , sem, pho] = it.x.e;
     const hint = hintOf(it);
     const label = { i: 'Ideograma', p: 'Pictograma', f: 'Pictofonético' }[type] || 'Origen';
@@ -1016,7 +1047,7 @@ function infoBlock(it, opts) {
       p.append(hint);
     }
     if (p.childNodes.length > 1) info.append(p);
-  } else if (single && !parts.length && it.kind !== 0) {
+  } else if (single && !changedForm && !parts.length && it.kind !== 0) {
     info.append(h('p', { class: 'origin', text: 'Se aprende entero: no se divide en piezas.' }));
   }
   const users = USED[it.i];
@@ -1028,7 +1059,6 @@ function infoBlock(it, opts) {
         users.length > show.length ? h('span', { class: 'more', text: 'y ' + fmt(users.length - show.length) + ' más' }) : null)));
   }
   const facts = [];
-  if (it.x.t) facts.push(['Tradicional', it.x.t]);
   if (it.x.c) facts.push(['Clasificador', it.x.c.join(' ')]);
   if (it.x.p) {
     const ps = [...new Set(it.x.p.map(p => POS[p]).filter(Boolean))].slice(0, 3);
@@ -1055,10 +1085,13 @@ function whenReady(stage, run) {
 }
 function stageBar(stage, it) {
   const bar = h('div', { class: 'stage-bar' });
-  if ([...it.h].length === 1 && hw.state !== 'failed') {
+  const form = selectedHanzi(it);
+  const missing = strokeShard(form) == null;
+  if ([...form].length === 1 && (hw.state !== 'failed' || missing)) {
     bar.append(
-      h('button', { class: 'btn btn-chip', type: 'button', title: 'Ver trazos', onclick: () => whenReady(stage, () => stage.animate()) }, icon('play'), h('span', { class: 'lbl', text: 'Ver trazos' })),
-      h('button', { class: 'btn btn-chip', type: 'button', title: 'Practicar', onclick: () => whenReady(stage, () => stage.practice(true)) }, icon('pencil'), h('span', { class: 'lbl', text: 'Practicar' })));
+      h('button', { class: 'btn btn-chip', type: 'button', title: 'Ver trazos', disabled: missing, onclick: () => whenReady(stage, () => stage.animate()) }, icon('play'), h('span', { class: 'lbl', text: 'Ver trazos' })),
+      h('button', { class: 'btn btn-chip', type: 'button', title: 'Practicar', disabled: missing, onclick: () => whenReady(stage, () => stage.practice(true)) }, icon('pencil'), h('span', { class: 'lbl', text: 'Practicar' })));
+    if (missing) stage.note.textContent = 'No hay trazos para esta forma.';
   }
   if (it.kind !== 0) bar.append(speakButton(it.h));
   return bar;
@@ -1404,7 +1437,8 @@ function startReview() {
   session = due.length ? newReview(due, false) : null;
 }
 function canWrite(it) {
-  return meta.write && !!window.HanziWriter && (it.kind === 1 || it.kind === 3);
+  return meta.write && !!window.HanziWriter && (it.kind === 1 || it.kind === 3)
+    && strokeShard(selectedHanzi(it)) != null;
 }
 function reveal(mistakes) {
   const s = session;
@@ -1549,7 +1583,7 @@ function rowFor(it) {
   const [cls, label] = stateOf(it);
   return h('li', {}, h('button', { class: 'row', type: 'button', 'data-i': it.i, onclick: () => openDetail(it) },
     h('span', { class: 'row-pos', text: fmt(it.i + 1) }),
-    h('span', { class: 'row-h', lang: 'zh-Hans', text: it.h }),
+    h('span', { class: 'row-writing' }, h('span', { class: 'row-h', lang: scriptLang(), text: selectedHanzi(it) }), alternateHanzi(it)),
     h('span', { class: 'row-main' }, h('span', { class: 'row-py' }, it.py, isFav(it.h) ? h('span', { class: 'row-star', 'aria-label': 'favorito', text: ' ★' }) : null), h('span', { class: 'row-gloss', text: shortGloss(it, 3) })),
     h('span', { class: 'badge' + (it.level ? ' lv' : ''), text: it.level ? D.bands[it.level - 1] : it.kind === 0 ? 'Pieza' : 'Extra' }),
     h('span', { class: 'dot ' + cls, title: label })));
@@ -1650,6 +1684,10 @@ function viewAjustes() {
   lang.value = meta.lang;
   lang.addEventListener('change', () => { meta.lang = lang.value; touchMeta(); });
 
+  const script = h('select', { id: 'set-script' }, opt('simplified', 'Simplificado'), opt('traditional', 'Tradicional'));
+  script.value = meta.script;
+  script.addEventListener('change', () => { meta.script = script.value; touchMeta(); });
+
   const perDay = h('select', { id: 'set-new' }, [5, 10, 15, 20, 30, 50].map(n => opt(n, n + ' por día')));
   perDay.value = String(meta.newPerDay);
   perDay.addEventListener('change', () => { meta.newPerDay = +perDay.value; touchMeta(); });
@@ -1707,7 +1745,7 @@ function viewAjustes() {
     // Una copia restaura fichas explícitamente; no ejecuta el reinicio del dispositivo de origen.
     if (isObject(data.meta)) { mergeMeta({ ...data.meta, resetAt: meta.resetAt }); touchCounters(); }
     const saved = saveNow();
-    lang.value = meta.lang; perDay.value = String(meta.newPerDay);
+    lang.value = meta.lang; script.value = meta.script; perDay.value = String(meta.newPerDay);
     for (const [id, key] of [['set-pieces', 'pieces'], ['set-write', 'write'], ['set-simple', 'simple'], ['set-audio', 'autoAudio']]) $('#' + id).checked = meta[key];
     ioMsg.textContent = (n ? (n === 1 ? 'Se importó 1 ficha.' : 'Se importaron ' + fmt(n) + ' fichas.') : 'No había fichas más nuevas; se combinaron los ajustes y favoritos.')
       + (saved ? '' : ' No se pudo guardar: descargá una copia antes de cerrar.');
@@ -1762,6 +1800,7 @@ function viewAjustes() {
       h('h2', { text: 'Estudio' }),
       field('Idioma de los significados', lang),
       h('p', { text: 'Hay traducción al español para ' + fmt(esCount) + ' de ' + fmt(ITEMS.length) + ' ítems. Los que faltan se muestran en inglés, marcados con EN.' }),
+      field('Forma de escritura', script),
       field('Ítems nuevos', perDay),
       check('set-pieces', 'pieces', 'Repasar también las piezas'),
       check('set-write', 'write', 'Repasar los caracteres escribiéndolos de memoria'),
@@ -1824,6 +1863,9 @@ function viewReglas() {
           [b('Volver: '), 'regresa a la ficha anterior y deshace lo que elegiste.'],
           'Al terminar el lote, hay un primer repaso de lo nuevo.',
         ])),
+      card('Simplificado y tradicional',
+        p('En Ajustes, elegí la forma de escritura que querés ver primero. Si una ficha tiene dos formas, vas a ver la otra al lado de la lectura o debajo del hanzi en Lista. Podés buscar por cualquiera de las dos.'),
+        p('Los trazos y la práctica siguen la forma elegida. En los caracteres que cambian, las piezas de color y la pista de origen se ven en la forma simplificada. Si faltan los trazos, vas a ver el carácter como texto y vas a repasarlo por reconocimiento. El progreso y los favoritos son los mismos en las dos formas.')),
       card('Repasar',
         p('El repaso espaciado (algoritmo FSRS-4.5) calcula cuándo estás por olvidar cada ficha y te la muestra justo antes. Primero salen las más atrasadas; dentro del mismo día, mezcladas, y nunca pegadas a las piezas con las que se arman.'),
         list([
@@ -1918,7 +1960,7 @@ function showDetail(it) {
   dialogStages.forEach(s => s.stop());
   dialogStages.length = 0;
   dlg._item = it;
-  $('#detail-title').textContent = it.h + ' · ' + KIND[it.kind];
+  $('#detail-title').replaceChildren(h('span', { lang: scriptLang(), text: selectedHanzi(it) }), ' · ' + KIND[it.kind]);
   $('#detail-back').hidden = !dlgStack.length;
   const body = $('#detail-body');
   body.replaceChildren(...detailContent(it));

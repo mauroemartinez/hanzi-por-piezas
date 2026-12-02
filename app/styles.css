@@ -266,6 +266,12 @@ button.cell:hover { border-color: var(--accent); }
 .badge.lv { background: var(--accent-soft); color: var(--accent); }
 .reading { font-size: 2.1rem; font-weight: 600; line-height: 1.1; letter-spacing: .01em; overflow-wrap: anywhere; }
 .reading .alt { font-size: 1rem; font-weight: 500; color: var(--ink-2); margin-left: 8px; }
+.writing-variant { color: var(--ink-2); font: 500 .82rem/1.3 var(--font-ui); }
+.writing-variant b { font-size: 1rem; }
+.reading .writing-variant { display: inline-block; margin-left: 8px; }
+.row-writing .writing-variant { display: block; margin-top: 3px; }
+[lang="zh-Hant"] { --font-hanzi: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC", sans-serif; }
+[lang="zh-Hant"].cell { --font-kai: var(--font-hanzi); }
 .senses { display: flex; flex-direction: column; gap: 4px; font-size: 1.1rem; }
 .senses li { padding-left: 16px; position: relative; overflow-wrap: anywhere; }
 .senses li::before { content: ""; position: absolute; left: 0; top: .7em; width: 6px; height: 2px; background: var(--accent); }

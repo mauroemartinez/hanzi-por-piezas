@@ -5,7 +5,7 @@ los textos completos que esas licencias piden acompañar.
 
 | Dato | Fuente | Licencia | Texto |
 |---|---|---|---|
-| Trazos (`app/strokes/`) | [Make Me a Hanzi](https://github.com/skishore/makemeahanzi) `graphics.txt`, a partir de las fuentes Arphic PL KaitiM GB y UKai | Arphic Public License | [ARPHIC-PL.txt](ARPHIC-PL.txt) |
+| Trazos (`app/strokes/` y `app/strokes-traditional/`) | [Make Me a Hanzi](https://github.com/skishore/makemeahanzi) `graphics.txt`, a partir de las fuentes Arphic PL KaitiM GB y UKai | Arphic Public License | [ARPHIC-PL.txt](ARPHIC-PL.txt) |
 | Descomposición, etimología y glosas de piezas (en `app/data.js`) | Make Me a Hanzi `dictionary.txt` | LGPL 3 o posterior | [LGPL-3.0.txt](LGPL-3.0.txt), que se apoya en [GPL-3.0.txt](GPL-3.0.txt) |
 | Aviso original de Make Me a Hanzi | — | — | [makemeahanzi-COPYING.txt](makemeahanzi-COPYING.txt) |
 | Vocabulario, niveles HSK y frecuencia | [complete-hsk-vocabulary](https://github.com/drkameleon/complete-hsk-vocabulary) | MIT | [complete-hsk-vocabulary-MIT.txt](complete-hsk-vocabulary-MIT.txt) |
