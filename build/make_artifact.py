@@ -32,12 +32,13 @@ def main():
 
     html = read("index.html")
     css = read("styles.css")
-    js = read("app.js").replace("</script", "<" + chr(92) + "/script")
 
     head = between(html, "head").replace(
         '<link rel="stylesheet" href="styles.css">', "<style>\n" + css + "</style>")
-    body = between(html, "body").replace(
-        '<script src="app.js"></script>', "<script>\n" + js + "</script>")
+    body = between(html, "body")
+    for name in ("pinyin.js", "grammar.js", "frases.js", "community-config.js", "community.js", "app.js"):
+        js = read(name).replace("</script", "<" + chr(92) + "/script")
+        body = body.replace(f'<script src="{name}"></script>', "<script>\n" + js + "</script>")
     assert "styles.css" not in head and 'src="app.js"' not in body, "no se pudo incrustar estilos o script"
     assert not re.search(r"<(?:!doctype|html|head|body)[\s>]", head + body, re.IGNORECASE)
 

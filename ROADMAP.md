@@ -11,6 +11,10 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
   entra, scrollea la tarjeta, nunca la página.
 - **El juego se calcula a partir de las fichas** (nivel, meta, racha, medallas):
   no se guarda nada aparte que pueda desincronizarse.
+- **Qué se guarda y qué no**: se guardan las fichas, los favoritos, los días de
+  estudio y los ajustes. El ranking es opcional y va aparte: guarda solo el alias
+  y los puntos que cada persona decide publicar, y nunca se usa para reconstruir
+  el progreso. Salir del ranking borra ese dato.
 - **Estilo**: papel navy, acento celeste y rojo de sello chino; títulos condensados
   en mayúsculas (Barlow Condensed), texto en IBM Plex Sans, etiquetas en IBM Plex Mono.
 - **Español latinoamericano**, con preferencia rioplatense (ver
@@ -23,23 +27,28 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
       y desde el detalle de cada ficha, con el carácter y el pinyin en el asunto.
 - [ ] **Guardar partidas en la nube**: un proyecto de Supabase propio para la app,
       con sesión anónima (sin registrarse) y la opción de convertirla en cuenta.
-      Una tabla de progreso con reglas de seguridad para que cada persona vea solo
-      lo suyo. Ojo: el plan gratis pausa el proyecto tras una semana sin uso.
+      El esquema ya está escrito en [`supabase/schema.sql`](supabase/schema.sql)
+      (tablas, reglas de seguridad y «gana lo más nuevo», más el ranking), con su
+      [diagrama](docs/supabase-esquema.svg). Falta crear el proyecto, probar el SQL
+      y conectar la app. Ojo: el plan gratis pausa el proyecto si no se usa.
 - [x] Plantillas de issue y de pull request, y una acción que corra
       `node tests/e2e.mjs` en cada pull request.
 
 ## Ideas
 
-- [ ] **Oraciones de ejemplo**: 1 a 3 por ficha, de muy simple a avanzada.
+- [ ] **Oraciones de ejemplo**: 1 a 3 por ficha, de muy simple a avanzada. Hay
+      155 oraciones para 79 fichas muy usadas del HSK 1 en
+      [`build/ejemplos.json`](build/ejemplos.json), que se ven en el detalle de la
+      ficha. Falta cubrir el resto: es un buen lugar para colaborar.
+- [ ] **Login**: convertir la sesión anónima en cuenta (mail o Google) para no
+      perder el progreso al cambiar de dispositivo. Depende de «Guardar partidas
+      en la nube».
 - [ ] **Cuentos o historietas** cada cierta cantidad de caracteres aprendidos:
       unas 4/5 partes con lo que ya sabés y 1/5 nuevo, que se aprende por contexto
       con tooltips.
-- [ ] **Chengyu y refranes**: una sección de frases hechas (成语, de cuatro caracteres)
-      con su significado, la historia de origen y un ejemplo; aparecen cuando ya
-      sabés sus caracteres. La lista ya trae 497 palabras de cuatro caracteres (142
-      marcadas como frase hecha). Sumar refranes de cualquier largo (谚语, 俗语), como
-      饭后百步走，活到九十九 «cien pasos después de comer y llegás a los noventa y
-      nueve»; esos hay que curarlos aparte.
+- [ ] **Más chengyu y refranes**: ya hay 74 frases (ver «Hecho»). Faltan un
+      ejemplo de uso para cada una y sumar más: la lista trae 497 palabras de
+      cuatro caracteres (142 marcadas como frase hecha).
 - [ ] **Más traducción**: HSK 5, 6, 7-9 y Extra siguen en inglés.
 - [ ] **Mascota** y una onda todavía más china, sin perder la base del estilo.
 - [ ] **Minijuegos**: armar el carácter con sus piezas, emparejar hanzi y significado.
@@ -51,11 +60,17 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 - Repaso espaciado FSRS-4.5 con cuatro notas, orden mezclado y deshacer.
 - Español completo en HSK 1 a 4: 2.843 significados y 1.152 pistas de etimología.
 - Juego: XP y niveles, meta diaria, racha con días de descanso, racha de aciertos,
-  13 medallas y festejo al terminar.
+  22 medallas y festejo al terminar. Botones de «sello» que se hunden al tocarlos.
 - Favoritos con estrella y repasos de favoritos y de difíciles.
 - Deslizar tarjetas, «Volver» al aprender y al repasar, tarjetas simples o completas.
 - Pronunciación automática de cada ficha nueva.
 - Sección Reglas con todo explicado.
+- Frases y refranes: 35 chengyu, 24 refranes y 15 deseos con pinyin, significado,
+  traducción literal e historia; se marcan como «ya la podés leer» cuando sabés
+  sus caracteres, y hay una «Frase del día» en Hoy.
+- Calendario de racha en Perfil: 火 los días estudiados y 冰 los que cubrió un
+  día de descanso.
+- Oraciones de ejemplo en el detalle de 79 fichas del HSK 1.
 - Búsqueda por pinyin con tonos en número (`hao3`).
 - Copia del progreso como archivo y varias pestañas a la vez sin pisarse.
 - Estilo Globalaize, tablero de dos columnas en la compu y barra de pestañas en el celu.

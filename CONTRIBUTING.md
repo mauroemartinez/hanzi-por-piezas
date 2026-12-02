@@ -42,7 +42,9 @@ pruebas y verifica que se pueda generar el Artifact en cada pull request.
 Las traducciones al español viven en `build/es.json` (significados) y
 `build/es_etymology.json` (pistas de etimología). Seguí la
 [guía de traducción](docs/guia-de-traduccion.md) y validá cada lote con
-`node build/check_translation.mjs`. Después regenerá los datos con el comando del
+`node build/check_translation.mjs`. Las frases (`build/frases.json`) y las
+oraciones de ejemplo (`build/ejemplos.json`) se validan y se pasan a la app con
+`node build/check_frases.mjs --write`. Después regenerá los datos con el comando del
 [README](README.md#regenerar-los-datos).
 
 ## Estilo del código

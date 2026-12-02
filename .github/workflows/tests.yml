@@ -29,6 +29,7 @@ jobs:
         run: |
           node --check app/app.js
           node tests/data.mjs
+          node build/check_frases.mjs
       - name: Probar la app en Chrome
         run: node tests/e2e.mjs
       - name: Verificar el Artifact
