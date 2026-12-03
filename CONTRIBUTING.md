@@ -38,7 +38,8 @@ de ejemplo o programar.
   del ROADMAP. El [mapa del código](docs/arquitectura.md) dice dónde está cada
   cosa y trae recetas para los cambios más comunes.
 
-El proyecto no recibe donaciones: la mejor ayuda es tiempo y buen ojo.
+El proyecto no recibe plata. Acá las donaciones son contribuciones: código,
+contenido, reportes y buen ojo.
 
 ## Antes de empezar
 
