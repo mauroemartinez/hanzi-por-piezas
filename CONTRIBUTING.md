@@ -38,8 +38,10 @@ de ejemplo o programar.
   del ROADMAP. El [mapa del código](docs/arquitectura.md) dice dónde está cada
   cosa y trae recetas para los cambios más comunes.
 
-El proyecto no recibe plata. Acá las donaciones son contribuciones: código,
-contenido, reportes y buen ojo.
+Por ahora el proyecto no recibe plata: acá las donaciones son contribuciones
+(código, contenido, reportes y buen ojo). Si el guardado en la nube crece y
+empieza a costar, puede que abramos una forma de aportar dinero; se va a avisar
+en el [README](README.md#cómo-apoyar-el-proyecto).
 
 ## Antes de empezar
 
@@ -112,10 +114,11 @@ plantilla te pide dos cosas: qué problema resuelve el cambio y qué verificaste
 
 **7. Revisión.** GitHub Actions corre solo las mismas pruebas (currículo, frases,
 la app en Chrome y el armado del Artifact). Si algo falla, el detalle queda en la
-pestaña «Checks» del pull request. Después lo revisa una persona; si pide
-cambios, sumá commits a la misma rama y el pull request se actualiza solo.
+pestaña «Checks» del pull request. Después lo revisamos en Globalaize; si
+pedimos cambios, sumá commits a la misma rama y el pull request se actualiza
+solo.
 
-**8. Publicación.** Cuando se acepta, el cambio entra a `main` y la página se
+**8. Publicación.** Cuando lo aceptamos, lo mergeamos a `main` y la página se
 publica sola en <https://mauroemartinez.github.io/hanzi-por-piezas/>.
 
 ### Mantener tu fork al día
