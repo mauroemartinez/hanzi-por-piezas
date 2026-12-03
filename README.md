@@ -204,8 +204,57 @@ maneras, con o sin saber programar:
 - **Programar** algo del [ROADMAP](ROADMAP.md) o arreglar un error.
 - **Compartirla** y dejarle una estrella al repositorio.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) explica todo paso a paso, incluido cómo
-mandar tu primer pull request. Documentación:
+Por ahora el proyecto no recibe plata: lo que se dona es tiempo. Si el guardado
+en la nube crece y empieza a costar, puede que abramos una forma de aportar
+dinero; se va a avisar acá.
+
+### Contribuir con código
+
+Cualquiera puede proponer un cambio. Nadie de afuera sube directo a este
+repositorio: se trabaja en una copia propia (un *fork*) y se manda un *pull
+request*, que revisamos en Globalaize.
+
+1. **Hacé un fork** con el botón «Fork» de GitHub y **cloná tu copia**:
+
+   ```
+   git clone https://github.com/TU-USUARIO/hanzi-por-piezas.git
+   cd hanzi-por-piezas
+   git remote add upstream https://github.com/mauroemartinez/hanzi-por-piezas.git
+   ```
+
+2. **Traé lo último** y **creá una rama** para tu cambio:
+
+   ```
+   git pull upstream main
+   git switch -c mi-cambio
+   ```
+
+3. **Hacé los cambios** y miralos andando con `python -I build/serve.py`, que
+   abre la app en <http://localhost:8765>.
+4. **Corré las pruebas**; tienen que pasar todas:
+
+   ```
+   node tests/data.mjs
+   node build/check_frases.mjs
+   node tests/e2e.mjs
+   ```
+
+5. **Subí la rama y abrí el pull request** contra `main`:
+
+   ```
+   git add -A
+   git commit -m "Qué cambia para quien usa la app"
+   git push -u origin mi-cambio
+   ```
+
+   GitHub te muestra el botón para abrirlo. Contá qué problema resuelve.
+6. **Lo revisamos en Globalaize.** Las pruebas corren solas en GitHub. Si hace
+   falta pedimos ajustes (sumás commits a la misma rama); cuando está bien lo
+   aceptamos, lo mergeamos a `main` y la página se publica sola.
+
+Para algo grande, abrí antes un issue y lo charlamos. El detalle de cada paso,
+las reglas del código y cómo aportar contenido están en
+[CONTRIBUTING.md](CONTRIBUTING.md). Documentación:
 
 | Documento | Para qué |
 |---|---|
