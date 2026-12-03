@@ -38,11 +38,6 @@ de ejemplo o programar.
   del ROADMAP. El [mapa del código](docs/arquitectura.md) dice dónde está cada
   cosa y trae recetas para los cambios más comunes.
 
-Por ahora el proyecto no recibe plata: acá las donaciones son contribuciones
-(código, contenido, reportes y buen ojo). Si el guardado en la nube crece y
-empieza a costar, puede que abramos una forma de aportar dinero; se va a avisar
-en el [README](README.md#cómo-apoyar-el-proyecto).
-
 ## Antes de empezar
 
 - Leé las **reglas de diseño** del [ROADMAP](ROADMAP.md). Son pocas y se respetan

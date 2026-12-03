@@ -204,10 +204,6 @@ maneras, con o sin saber programar:
 - **Programar** algo del [ROADMAP](ROADMAP.md) o arreglar un error.
 - **Compartirla** y dejarle una estrella al repositorio.
 
-Por ahora el proyecto no recibe plata: lo que se dona es tiempo. Si el guardado
-en la nube crece y empieza a costar, puede que abramos una forma de aportar
-dinero; se va a avisar acá.
-
 ### Contribuir con código
 
 Cualquiera puede proponer un cambio. Nadie de afuera sube directo a este
