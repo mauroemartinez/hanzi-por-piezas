@@ -26,8 +26,8 @@ No hay framework ni paso de compilación: la carpeta `app/` **es** la página.
 | `app/` | La página publicada: `index.html`, `styles.css`, `app.js` y los datos |
 | `build/` | Lo que se cura a mano (`*.json`) y los programas que generan los datos de `app/` |
 | `tests/` | Control del currículo (`data.mjs`) y pruebas en navegador (`e2e.mjs`, `browser.mjs`) |
-| `docs/` | Esta guía, la de traducción y el diagrama de Supabase |
-| `supabase/` | El SQL del ranking y del guardado en la nube (todavía sin conectar) |
+| `docs/` | Esta guía y la de traducción |
+| `supabase/` | El SQL de las cuentas, el progreso en la nube y el ranking, con el paso a paso |
 | `.github/` | Plantillas de issue y pull request, pruebas automáticas y publicación |
 | `LICENSES/` | Las licencias de los datos y bibliotecas de terceros |
 
@@ -38,7 +38,7 @@ Archivos de `app/`:
 | `index.html` | El esqueleto: cabecera, portada y el diálogo de detalle | Sí |
 | `styles.css` | Todos los estilos | Sí |
 | `app.js` | Toda la lógica, en un solo archivo | Sí |
-| `community.js`, `community-config.js` | Ranking opcional contra Supabase | Sí |
+| `community.js`, `community-config.js` | Cuenta (Google o código por mail), progreso en la nube y ranking, contra Supabase | Sí |
 | `grammar.js`, `pinyin.js` | Contenido de Gramática y catálogo de sílabas grabadas | Sí |
 | `sw.js`, `manifest.webmanifest`, `icon-*.png` | Uso sin conexión e instalación como app | Sí |
 | `vendor/hanzi-writer.min.js` | Hanzi Writer, para animar y practicar trazos | No (es de terceros) |
@@ -118,7 +118,7 @@ escribe un carácter.
 
 **Claves de `localStorage`**: `hp1.cards` y `hp1.meta` son el progreso (lo que
 entra en una copia). `hp1.voice` (voz elegida), `hp1.games` (mejor partida de cada
-juego) y `hp1.community.<url>` (sesión del ranking) son de cada dispositivo y no
+juego) y `hp1.community.<url>` (sesión anónima del ranking), `hp1.account.<url>` (sesión de la cuenta) son de cada dispositivo y no
 viajan en la copia.
 
 ## Qué se guarda y qué se calcula
@@ -157,7 +157,7 @@ todo al alto de la pantalla.
 
 ## Varias pestañas, cuenta y ranking
 
-Son tres mecanismos separados:
+Son cuatro mecanismos separados:
 
 1. **Varias pestañas en el mismo navegador.** Cada pestaña guarda en
    `localStorage`; las demás se enteran por el evento `storage` y combinan
@@ -166,13 +166,21 @@ Son tres mecanismos separados:
    claude.ai, `initRemote` conecta una base por usuario: 64 documentos con las
    fichas y uno con `meta`. `pull` baja y combina; `flush` sube lo que cambió, y
    no sube nada hasta que hubo una lectura completa (`sync.ready`).
-3. **Ranking** (`community.js`). Opcional, contra un proyecto de Supabase. Solo
-   publica un alias, la XP y la cantidad de fichas; nunca las fichas.
+3. **Cuenta propia (Supabase).** En la página publicada, quien entra con Google
+   o con un código por mail (`HP_AUTH`, en `community.js`) usa la misma
+   sincronización que el punto 2: `supabaseCol` traduce `get`, `set`,
+   `update` y `delete` a la tabla `progress` (una fila por documento).
+   `initAccount` la conecta al arrancar y `accountChanged` la conecta o la
+   suelta cuando se entra, se sale o se cambia de cuenta en otra pestaña. En el
+   servidor, `hanzi_save_doc` también deja ganar la ficha más nueva. Dentro de un
+   iframe (la versión Artifact) no hay cuenta: ahí manda el punto 2.
+4. **Ranking** (`community.js`). Opcional. Solo publica un alias, la XP y la
+   cantidad de fichas; nunca las fichas. Usa la cuenta si hay una; si no, una
+   sesión anónima.
 
-En los tres casos la combinación es la misma: de cada ficha gana la editada más
-tarde, y nada anterior al último reinicio sobrevive. El guardado del progreso en
-Supabase (para la página pública) está escrito en `supabase/schema.sql` pero
-todavía no está conectado.
+En todos los casos la combinación es la misma: de cada ficha gana la editada más
+tarde, y nada anterior al último reinicio sobrevive. Cómo crear el proyecto de
+Supabase: [supabase/README.md](../supabase/README.md).
 
 ## Sin conexión
 

@@ -421,6 +421,10 @@ main > .session-foot, main > .grades { position: sticky; bottom: 0; z-index: 5; 
 .rules-link:hover { color: var(--accent); }
 .profile-grid { display: grid; gap: 16px; }
 .community-body { display: grid; gap: 12px; }
+.account:not(:empty) { display: grid; gap: 10px; padding: 14px 0 4px; border-top: 1px solid var(--line); margin-top: 4px; }
+.account h3 { margin: 0; font-size: 1rem; }
+.account p { margin: 0; }
+.account-mail { display: grid; gap: 10px; max-width: 440px; }
 .community-body .field { max-width: 440px; }
 .profile-grid h2, .grammar h2 { font-family: var(--font-display); font-size: 1.4rem; }
 .cal-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }

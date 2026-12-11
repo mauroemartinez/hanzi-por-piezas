@@ -867,10 +867,99 @@ async function juegos() {
   await p.close();
 }
 
+// ===================================================================== cuenta y progreso en la nube
+async function cuenta() {
+  console.log('\n# Cuenta: entrar y guardar el progreso en la nube');
+  const SB = 'https://hanzitest.supabase.co';
+  const DAY = 86400000;
+  const p = await desktop();
+  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    Object.defineProperty(window, 'HP_COMMUNITY', {value: {url:'${SB}', key:'sb_publishable_simulada', email: true}, writable:false});
+    const originalFetch = window.fetch;
+    const now = Date.now();
+    const db = { c00: { v: 1, i: { '好': [5, 5, now + ${DAY}, now - 5000, 2, 0, now - 5000] } } };
+    window.__db = db;
+    window.__calls = [];
+    window.fetch = (url, options = {}) => {
+      if (!String(url).startsWith('${SB}/')) return originalFetch(url, options);
+      const u = new URL(url);
+      const path = u.pathname;
+      const data = options.body ? JSON.parse(options.body) : null;
+      window.__calls.push({ path, grant: u.searchParams.get('grant_type'), method: options.method, token: (options.headers || {}).Authorization || '', data });
+      const json = (v, status = 200) => Promise.resolve(new Response(v === null ? null : JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } }));
+      const sess = { access_token: 'cuenta', refresh_token: 'r1', expires_in: 3600, user: { id: 'u1', email: 'ana@example.com' } };
+      if (path === '/auth/v1/otp') return json({});
+      if (path === '/auth/v1/verify') return data.token === '123456' ? json(sess) : json({ msg: 'Token has expired or is invalid' }, 403);
+      if (path === '/auth/v1/token' && u.searchParams.get('grant_type') === 'pkce')
+        return data.auth_code === 'abc' && data.code_verifier === 'ver' ? json(sess) : json({ msg: 'invalid' }, 400);
+      if (path === '/auth/v1/logout') return json(null, 204);
+      if (path === '/rest/v1/progress' && options.method === 'GET') return json(Object.entries(db).map(([doc, body]) => ({ doc, body })));
+      if (path === '/rest/v1/rpc/hanzi_save_doc') {
+        db[data.doc_id] = data.doc_id === 'meta' ? data.data : { v: 1, i: Object.assign({}, db[data.doc_id]?.i, data.data.i) };
+        return json(true);
+      }
+      if (path === '/rest/v1/rpc/hanzi_community') return json({ players: 0, xp: 0, learned: 0, top: [], mine: null });
+      return json(true);
+    };
+  ` });
+  await p.storage(`localStorage.clear(); localStorage.setItem('hp1.cards', JSON.stringify({'看':[5,5,Date.now()+${DAY},Date.now(),2,0]}))`);
+  await p.goto(BASE + '#ajustes');
+  await p.waitFor(`document.querySelector('.account h3')`);
+  ok(await p.eval(`document.querySelector('.account').textContent.includes('Entrar con Google') && !!document.querySelector('.account input[type=email]') && window.__calls.length === 0`),
+    'Ajustes ofrece entrar con Google o con un código por mail, sin llamar a la nube antes de tiempo');
+  await p.eval(`{ const m = document.querySelector('.account input[type=email]'); m.value = 'ana@example.com'; }`);
+  await p.clickText('Mandarme un código');
+  await p.waitFor(`document.querySelector('.account').textContent.includes('Te mandamos un código')`);
+  ok(await p.eval(`window.__calls.some(c => c.path === '/auth/v1/otp' && c.data.email === 'ana@example.com')`), 'pide el código para ese mail');
+  await p.eval(`document.querySelector('.account input[autocomplete=one-time-code]').value = '000000'`);
+  await p.clickText('Entrar', '.account-mail button');
+  await p.waitFor(`document.querySelector('.account').textContent.includes('no es válido')`);
+  ok(true, 'un código equivocado avisa y deja reintentar');
+  await p.eval(`document.querySelector('.account input[autocomplete=one-time-code]').value = '123456'`);
+  await p.clickText('Entrar', '.account-mail button');
+  await p.waitFor(`document.querySelector('.account').textContent.includes('Entraste como ana@example.com')`);
+  ok(await until(() => p.eval(`!!HP.cards()['好'] && !!HP.cards()['看'] && Object.values(window.__db).some(d => d.i && d.i['看']) && !!window.__db.meta`), true),
+    'al entrar baja lo de la cuenta y sube lo que había en este navegador');
+  ok(await until(() => p.eval(`/sincronizado/.test(document.querySelector('[data-sync]').textContent)`), true), 'avisa que el progreso quedó sincronizado');
+  ok(await p.eval(`window.__calls.filter(c => c.path.startsWith('/rest/')).every(c => c.token === 'Bearer cuenta')`), 'cada lectura y escritura va con la sesión de la cuenta');
+  await p.clickText('Cerrar sesión');
+  await p.waitFor(`document.querySelector('.account').textContent.includes('Entrar con Google')`);
+  ok(await p.eval(`window.__calls.some(c => c.path === '/auth/v1/logout') && !HP.sync.col && !!HP.cards()['好'] &&
+    /este navegador/.test(document.querySelector('[data-sync]').textContent)`), 'al salir deja de sincronizar y lo estudiado queda en el navegador');
+  consoleErrors.push(...p.logs);
+  await p.close();
+
+  // Volver de Google: la dirección trae ?code=…, se cambia por la sesión y se limpia.
+  const g = await desktop();
+  await g.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    Object.defineProperty(window, 'HP_COMMUNITY', {value: {url:'${SB}', key:'sb_publishable_simulada'}, writable:false});
+    const originalFetch = window.fetch;
+    window.fetch = (url, options = {}) => {
+      if (!String(url).startsWith('${SB}/')) return originalFetch(url, options);
+      const u = new URL(url);
+      const data = options.body ? JSON.parse(options.body) : null;
+      const json = v => Promise.resolve(new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json' } }));
+      if (u.pathname === '/auth/v1/token') return data.auth_code === 'abc' && data.code_verifier === 'ver'
+        ? json({ access_token: 'cuenta', refresh_token: 'r1', expires_in: 3600, user: { id: 'u2', email: 'beto@example.com' } })
+        : Promise.resolve(new Response('{}', { status: 400 }));
+      if (u.pathname === '/rest/v1/progress') return json([]);
+      return json(true);
+    };
+  ` });
+  await g.storage(`localStorage.clear(); localStorage.setItem('hp1.pkce.${SB}', 'ver'); localStorage.setItem('hp1.pkceBack.${SB}', '#ajustes')`);
+  await g.goto(BASE + '?code=abc');
+  await g.waitFor(`document.querySelector('.account') && document.querySelector('.account').textContent.includes('Entraste como beto@example.com')`);
+  ok(await g.eval(`location.search === '' && location.hash === '#ajustes' && !localStorage.getItem('hp1.pkce.${SB}')`),
+    'al volver de Google entra, limpia la dirección y vuelve a Ajustes');
+  ok(await g.eval(`!document.querySelector('.account input[type=email]')`), 'sin correo configurado no ofrece entrar por mail');
+  consoleErrors.push(...g.logs);
+  await g.close();
+}
+
 // =====================================================================
 let crashed = null;
 try {
-  const parts = [busqueda, repaso, racha, favoritos, volver, pantalla, tradicional, escritura, pestanas, copias, deshacerSincronizado, sinConexion, perfilYGramatica, frasesYCalendario, mascota, juegos];
+  const parts = [busqueda, repaso, racha, favoritos, volver, pantalla, tradicional, escritura, pestanas, copias, deshacerSincronizado, sinConexion, perfilYGramatica, frasesYCalendario, mascota, juegos, cuenta];
   const names = process.argv.slice(2);
   if (names.some(name => !parts.some(part => part.name === name))) throw new Error('Sección desconocida. Opciones: ' + parts.map(p => p.name).join(', '));
   await start();

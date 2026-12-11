@@ -826,7 +826,7 @@ function shortInterval(ts, now) {
 // ============ sincronización con la cuenta (solo en la página publicada) ============
 // Cada persona guarda su progreso en data/users/<id>/: 64 documentos «cXX» con las
 // fichas y uno «meta» con los ajustes. Gana siempre la ficha editada más tarde.
-const sync = { col: null, ready: false, known: new Set(), dirty: new Map(), metaDirty: false, state: 'local', busy: false, timer: 0, hiddenAt: 0, retries: 0 };
+const sync = { col: null, uid: '', ready: false, known: new Set(), dirty: new Map(), metaDirty: false, state: 'local', busy: false, timer: 0, hiddenAt: 0, retries: 0 };
 const SYNC_TEXT = {
   local: 'El progreso se guarda en este navegador.',
   syncing: 'Sincronizando con tu cuenta…',
@@ -964,6 +964,115 @@ async function resetRemote() {
   for (const c of [...sync.known]) {
     try { await sync.col.doc(c).delete(); sync.known.delete(c); } catch (e) { /* se reintenta en la próxima sincronización */ }
   }
+}
+
+// ============ cuenta propia (Supabase, en la página publicada) ============
+// Al entrar con Google o con un código por mail, el progreso usa la misma sincronización de
+// arriba: los documentos van a la tabla «progress» y se combinan igual (gana la ficha más nueva).
+// Lo que ya había en este navegador se suma a la cuenta; al salir, queda acá.
+function supabaseCol(api) {
+  return {
+    async get() {
+      const rows = await api.load();
+      return { docs: (Array.isArray(rows) ? rows : []).map(r => ({ id: r.doc, data: () => r.body })) };
+    },
+    doc: id => ({ set: body => api.save(id, body), update: body => api.save(id, body), delete: () => api.remove(id) }),
+  };
+}
+function detachSync() {
+  clearTimeout(sync.timer);
+  Object.assign(sync, { col: null, uid: '', ready: false, metaDirty: false, retries: 0 });
+  sync.known.clear(); sync.dirty.clear();
+  setSyncState('local');
+}
+function accountChanged() {
+  const auth = window.HP_AUTH;
+  const user = auth && auth.user();
+  if (sync.uid && (!user || user.id !== sync.uid)) detachSync();
+  if (user && !sync.col) {
+    sync.col = supabaseCol(auth.progress);
+    sync.uid = user.id;
+    pull();
+  }
+  document.querySelectorAll('[data-account]').forEach(el => el.replaceWith(accountBox()));
+}
+async function initAccount() {
+  const auth = window.HP_AUTH;
+  if (!auth || sync.col) return;
+  auth.onChange(accountChanged);
+  await auth.ready;
+  accountChanged();
+  if (auth.user() && location.hash === '#ajustes' && !session) render(true);
+}
+// Borrar exige dos toques: el primero solo avisa.
+function armedButton(text, sure, run) {
+  const b = h('button', { type: 'button', class: 'btn btn-quiet', text });
+  b.addEventListener('click', () => {
+    if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = sure; return; }
+    run(b);
+  });
+  return b;
+}
+function accountBox() {
+  const auth = window.HP_AUTH;
+  const box = h('div', { class: 'account', 'data-account': '1' });
+  if (!auth) return box;
+  const msg = h('p', { class: 'small', role: 'status', text: auth.error() });
+  const field = (label, control) => h('label', { class: 'field' }, label, control);
+  const busy = (b, on) => { b.disabled = on; };
+  const user = auth.user();
+  if (user) {
+    const out = h('button', { type: 'button', class: 'btn btn-chip', text: 'Cerrar sesión', onclick: async () => {
+      busy(out, true); await flush(); await auth.signOut();
+    } });
+    const wipe = armedButton('Borrar mis datos de la nube', '¿Seguro? Tocá de nuevo para borrar', async b => {
+      busy(b, true); msg.textContent = 'Borrando…';
+      try { await auth.deleteMyData(); detachSync(); await auth.signOut(); }
+      catch (e) { busy(b, false); msg.textContent = 'No se pudo borrar. Probá de nuevo.'; }
+    });
+    box.append(h('h3', { text: 'Tu cuenta' }),
+      h('p', {}, 'Entraste como ', h('b', { text: user.email || 'tu cuenta' }), '. El progreso se guarda en la nube y se combina en cada dispositivo donde entres.'),
+      h('div', { class: 'inline' }, out, wipe), msg,
+      h('p', { class: 'small muted', text: 'Al cerrar sesión, lo estudiado sigue en este navegador. Borrar tus datos de la nube no toca lo de este navegador.' }));
+    return box;
+  }
+  box.append(h('h3', { text: 'Guardar en la nube' }),
+    h('p', { text: 'Entrá con tu cuenta para seguir en cualquier dispositivo. Lo que ya estudiaste en este navegador se suma a tu cuenta.' }));
+  if (auth.google) {
+    const g = h('button', { type: 'button', class: 'btn btn-primary', text: 'Entrar con Google', onclick: async () => {
+      busy(g, true); msg.textContent = 'Abriendo Google…';
+      try { await savePending(); await auth.google(); } catch (e) { busy(g, false); msg.textContent = 'No se pudo abrir Google. Probá de nuevo.'; }
+    } });
+    box.append(h('div', { class: 'inline' }, g));
+  }
+  if (auth.email) {
+    const mail = h('input', { type: 'email', required: true, autocomplete: 'email', placeholder: 'tu@mail.com' });
+    const code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 10, pattern: '[0-9]{6,10}' });
+    const codeField = field('Código que te llegó', code); codeField.hidden = true;
+    const send = h('button', { type: 'submit', class: 'btn btn-chip', text: 'Mandarme un código' });
+    const form = h('form', { class: 'account-mail', onsubmit: async e => {
+      e.preventDefault();
+      send.disabled = true;
+      try {
+        if (codeField.hidden) {
+          msg.textContent = 'Mandando…';
+          await auth.sendCode(mail.value.trim());
+          codeField.hidden = false; code.required = true; mail.readOnly = true;
+          send.textContent = 'Entrar';
+          msg.textContent = 'Te mandamos un código a ' + mail.value.trim() + '. Puede tardar un minuto; mirá también en spam.';
+          code.focus();
+        } else {
+          msg.textContent = 'Entrando…';
+          await auth.verifyCode(mail.value.trim(), code.value.trim());
+        }
+      } catch (err) {
+        msg.textContent = codeField.hidden ? 'No se pudo mandar el código. Revisá el mail o probá en un rato.' : 'El código no es válido o venció. Revisalo o pedí otro.';
+      } finally { send.disabled = false; }
+    } }, field('O con tu mail', mail), codeField, h('div', { class: 'inline' }, send));
+    box.append(form);
+  }
+  box.append(msg);
+  return box;
 }
 
 // ============ estado de la sesión ============
@@ -2649,6 +2758,7 @@ function viewAjustes() {
     h('section', { class: 'card' },
       h('h2', { text: 'Guardar tu progreso' }),
       h('p', { class: 'status', 'data-sync': '1', text: SYNC_TEXT[sync.state] }),
+      accountBox(),
       h('p', { text: 'Se guarda solo, cada vez que estudiás. Para pasarlo a otro dispositivo o navegador, descargá una copia y cargala allá: se combina con lo que haya, sin borrar nada.' }),
       h('div', { class: 'inline' }, downloadBtn, uploadBtn, fileIn),
       h('details', { class: 'more-io' }, h('summary', { text: 'Copiar y pegar como texto' }),
@@ -2980,6 +3090,7 @@ async function boot() {
   window.addEventListener('hashchange', route);
   route();
   initRemote();
+  initAccount();
   // Si se entró directo a un repaso «escribiendo», la ficha se rearma cuando llega Hanzi Writer.
   hw.wait.then(ok => {
     if (ok && session && session.type === 'review' && !session.revealed && canWrite(session.queue[0])) render(true);

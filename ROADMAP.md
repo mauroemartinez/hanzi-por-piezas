@@ -28,12 +28,14 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 - [x] Verificar «una sola pantalla» en compus con poco alto (1366×768, 1280×720).
 - [x] Botón **Reportar un error** que escriba a mauro@globalaize.com, desde Ajustes
       y desde el detalle de cada ficha, con el carácter y el pinyin en el asunto.
-- [ ] **Guardar partidas en la nube**: un proyecto de Supabase propio para la app,
-      con sesión anónima (sin registrarse) y la opción de convertirla en cuenta.
-      El esquema ya está escrito en [`supabase/schema.sql`](supabase/schema.sql)
-      (tablas, reglas de seguridad y «gana lo más nuevo», más el ranking), con su
-      [diagrama](docs/supabase-esquema.svg). Falta crear el proyecto, probar el SQL
-      y conectar la app. Ojo: el plan gratis pausa el proyecto si no se usa.
+- [x] **Guardar partidas en la nube**: entrar con Google o con un código por mail
+      (Ajustes → «Guardar tu progreso») y el progreso se sincroniza entre
+      dispositivos, con «gana la ficha más nueva» en la app y en el servidor.
+      Código, SQL y pruebas listos; paso a paso en [supabase/README.md](supabase/README.md).
+- [ ] **Crear el proyecto de Supabase** y completar `app/community-config.js`;
+      probar `schema.sql` contra la base real y el login con dos dispositivos.
+      Ojo: el plan gratis pausa el proyecto si no se usa.
+- [ ] Entrar por mail en producción: necesita un SMTP propio (paso 7 de la guía).
 - [x] Plantillas de issue y de pull request, y una acción que corra
       `node tests/e2e.mjs` en cada pull request.
 

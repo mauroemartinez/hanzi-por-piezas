@@ -45,8 +45,10 @@ Autor: [github.com/mauroemartinez](https://github.com/mauroemartinez)
   puede instalar desde el navegador. En Ajustes se pueden guardar todos los
   trazos y elegir la voz y la velocidad de la pronunciación.
 - **Perfil**: XP, fichas, medallas y un calendario de racha con 火 (estudiaste) y
-  冰 (día de descanso). La comunidad
-  y el ranking por XP quedan disponibles cuando se conecte un Supabase propio.
+  冰 (día de descanso), y un ranking opcional por XP.
+- **Cuenta**: entrando con Google (o con un código por mail), el progreso se
+  guarda en la nube y se sigue en cualquier dispositivo. Sin cuenta, todo queda
+  en el navegador.
 - **Gramática y sonidos** (desde Lista o Reglas): ejemplos simples y más
   avanzados con usos, pinyin y traducción. Podés comparar grabaciones de sílabas
   y escuchar las oraciones con una voz de mandarín del dispositivo.
@@ -179,13 +181,16 @@ cambiar la fecha del último repaso que usa FSRS. `meta.newUpdated` versiona el
 contador diario, incluyendo los descuentos al volver a una ficha anterior.
 Al actualizar, recargá las demás pestañas para que todas usen la misma versión.
 
-### Activar el ranking
+### Cuentas, progreso en la nube y ranking
 
-El ranking funciona aparte de la copia de progreso. Para habilitarlo más
-adelante, creá un proyecto de Supabase exclusivo para Hanzi, ejecutá
-`supabase/schema.sql` en el editor SQL y habilitá las sesiones anónimas.
-Poné la URL y la **clave publicable** del proyecto en `app/community-config.js`.
-La sesión anónima se crea al publicar por primera vez. El ranking es amistoso:
+Usan un proyecto de Supabase exclusivo para Hanzi. El paso a paso (crear el
+proyecto, correr `supabase/schema.sql`, activar Google y pasar las claves) está
+en [supabase/README.md](supabase/README.md). La app solo lleva la URL y la
+**clave publicable**, en `app/community-config.js`. Sin eso, la app anda igual y
+guarda todo en el navegador.
+
+Quien no entra con su cuenta puede igual publicar en el ranking: la sesión
+anónima se crea al publicar por primera vez. El ranking es amistoso:
 cada navegador informa sus XP y la base valida el rango, no el historial de
 estudio. Desde Perfil se puede actualizar o retirar el puntaje. La sesión queda
 en ese navegador: si borrás sus datos, perdés acceso a esa entrada. Antes de
@@ -258,7 +263,7 @@ las reglas del código y cómo aportar contenido están en
 | [ROADMAP.md](ROADMAP.md) | Reglas de diseño, lo pendiente y lo hecho |
 | [docs/arquitectura.md](docs/arquitectura.md) | Mapa del código, qué se guarda y recetas para cambios comunes |
 | [docs/guia-de-traduccion.md](docs/guia-de-traduccion.md) | Criterios para traducir al español |
-| [supabase/README.md](supabase/README.md) | Cómo crear el proyecto del ranking y del guardado en la nube |
+| [supabase/README.md](supabase/README.md) | Paso a paso del proyecto de Supabase: cuentas, progreso en la nube y ranking |
 
 ## Datos de terceros y licencias
 
