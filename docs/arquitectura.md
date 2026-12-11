@@ -177,8 +177,8 @@ Son cuatro mecanismos separados:
    servidor, `hanzi_save_doc` también deja ganar la ficha más nueva. Dentro de un
    iframe (la versión Artifact) no hay cuenta: ahí manda el punto 2.
 4. **Ranking** (`community.js`). Opcional. Solo publica un alias, la XP y la
-   cantidad de fichas; nunca las fichas. Usa la cuenta si hay una; si no, una
-   sesión anónima.
+   cantidad de fichas; nunca las fichas. Con cuentas activas, publicar pide
+   entrar; sin cuentas (versión Artifact), usa una sesión anónima.
 
 En todos los casos la combinación es la misma: de cada ficha gana la editada más
 tarde, y nada anterior al último reinicio sobrevive. Cómo crear el proyecto de

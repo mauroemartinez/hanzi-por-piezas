@@ -5,8 +5,8 @@ Un solo archivo, [`schema.sql`](schema.sql), con dos partes independientes:
 - **Progreso en la nube** (`public.progress`): quien entra con Google (o con un
   código por mail) guarda sus fichas, ajustes, días y favoritos, y los ve en
   cualquier dispositivo. Cada cuenta ve solo lo suyo.
-- **Ranking opcional**: alias y puntos que cada persona decide publicar. Usa la
-  cuenta si la persona entró; si no, una sesión anónima.
+- **Ranking opcional**: alias y puntos que cada persona decide publicar. Para
+  publicar hay que entrar con la cuenta; mirar el ranking no lo pide.
 
 La app habla directo con la API de Supabase desde `app/community.js`, sin
 librerías. Solo necesita la **Project URL** y la **clave publicable**, que van
@@ -35,10 +35,12 @@ proyecto es solo para esta app.
 3. Tiene que decir *Success. No rows returned*. Se puede volver a correr sin
    romper nada (por ejemplo, cuando el archivo cambie).
 
-### 3. Sesiones anónimas (para el ranking sin cuenta)
+### 3. Sesiones anónimas: dejalas apagadas
 
-**Authentication** → **Sign In / Providers** → activá **Allow anonymous
-sign-ins** → **Save**.
+Con las cuentas activas, publicar en el ranking pide entrar, así cada puntaje
+es de una persona y hay menos lugar para bots. **Allow anonymous sign-ins**
+queda apagado. (Solo hace falta si se usa el ranking sin cuentas, por ejemplo
+en la versión Artifact.)
 
 ### 4. Entrar con Google
 

@@ -1004,6 +1004,7 @@ function accountChanged() {
   }
   document.querySelectorAll('[data-account]').forEach(el => el.replaceWith(accountBox()));
   document.querySelectorAll('[data-invite]').forEach(el => el.replaceWith(accountInvite()));
+  if (!session && !dlg.open && location.hash === '#perfil') render(true);
 }
 const LS_SEEN = 'hp1.accountSeen';
 const LS_INVITE = 'hp1.invite';
@@ -1680,10 +1681,14 @@ function communityCard(st) {
         act(() => api.publish(name, st.xp, st.learned), 'Tu puntaje quedó publicado.');
       } }, h('label', { class: 'field' }, 'Alias público', alias), h('div', { class: 'inline' }, publish, remove));
       remove.addEventListener('click', () => act(() => api.remove(), 'Tu puntaje salió del ranking.'));
+      // Con cuentas activas, publicar pide entrar: así cada puntaje es de una persona.
+      const auth = window.HP_AUTH;
+      const join = auth && !auth.user() ? h('div', { class: 'community-body' },
+        h('p', { text: 'Para publicar tu puntaje, entrá con tu cuenta.' }), ...loginControls(auth, status)) : form;
       results.replaceChildren(metricTiles([['participantes', players], ['XP publicados', xp], ['fichas aprendidas', learned]]),
         table, mine ? h('p', { text: 'Tu puesto: ' + fmt(mine.position) + ' · ' + fmt(mine.xp) + ' XP publicados.' }) : null,
         h('p', { text: 'Participar es opcional. Se publican tu alias y tus XP. Tu total de fichas solo se usa para la estadística general. El ranking es amistoso y usa puntajes informados por cada navegador.' }),
-        st.learned ? null : h('p', { text: 'Aprendé una ficha para poder publicar tu puntaje.' }), form);
+        st.learned ? null : h('p', { text: 'Aprendé una ficha para poder publicar tu puntaje.' }), join);
       status.textContent = message;
     } catch (e) {
       status.textContent = (message ? message + ' ' : '') + 'No se pudo cargar la comunidad.';

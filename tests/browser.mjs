@@ -149,6 +149,10 @@ export async function openPage(opts = {}) {
   await send('Runtime.enable');
   await send('Log.enable');
   await send('Page.bringToFront');
+  // Las pruebas nunca hablan con el Supabase real: sin proyecto, salvo que una prueba
+  // defina el suyo (simulado) después de esto.
+  await send('Page.addScriptToEvaluateOnNewDocument', { source:
+    `Object.defineProperty(window, 'HP_COMMUNITY', { value: {}, writable: false, configurable: true });` });
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile });
 
   const page = {

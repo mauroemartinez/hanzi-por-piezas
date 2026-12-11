@@ -33,9 +33,8 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
       dispositivos, con «gana la ficha más nueva» en la app y en el servidor.
       Hoy invita a registrarse a quien empieza y a subir lo del navegador a quien
       ya estudió: entrar alcanza, la subida es automática. Código, SQL y pruebas listos; paso a paso en [supabase/README.md](supabase/README.md).
-- [ ] **Crear el proyecto de Supabase** y completar `app/community-config.js`;
-      probar `schema.sql` contra la base real y el login con dos dispositivos.
-      Ojo: el plan gratis pausa el proyecto si no se usa.
+- [x] Proyecto de Supabase creado y conectado; `schema.sql` probado contra la base real.
+- [ ] Probar el login con Google en dos dispositivos.
 - [ ] Entrar por mail en producción: necesita un SMTP propio (paso 7 de la guía).
 - [x] Plantillas de issue y de pull request, y una acción que corra
       `node tests/e2e.mjs` en cada pull request.

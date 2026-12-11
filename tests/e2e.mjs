@@ -695,7 +695,7 @@ async function perfilYGramatica() {
     window.fetch = (url, options) => {
       if (!url.startsWith('https://hanzitest.supabase.co/')) return originalFetch(url, options);
       const path = new URL(url).pathname;
-      const data = JSON.parse(options.body);
+      const data = options.body ? JSON.parse(options.body) : null;
       window.__calls.push({path, token: options.headers.Authorization || '', data});
       if (path.endsWith('signup')) return Promise.resolve(Response.json({access_token:'sesion', refresh_token:'refresh', expires_in:3600}));
       if (path.endsWith('hanzi_publish_score')) mine = {alias:data.alias_name, xp:data.score_xp, position:2};
@@ -709,11 +709,17 @@ async function perfilYGramatica() {
   await c.goto(BASE + '#perfil');
   await c.waitFor(`document.querySelector('.ranking')`);
   ok(await c.eval(`window.__calls.length === 1 && !window.__calls[0].token`), 'leer estadísticas públicas no crea una sesión');
+  ok(await c.eval(`!document.querySelector('.community input') && /entrá con tu cuenta/.test(document.querySelector('.community').textContent) && !!document.querySelector('.community .btn-primary')`),
+    'sin cuenta, publicar pide entrar');
+  await c.goto(BASE + 'styles.css', 'none');
+  await c.eval(`localStorage.setItem('hp1.account.https://hanzitest.supabase.co', JSON.stringify({access_token:'sesion', refresh_token:'r', expires_at: Date.now() / 1000 + 3600, user:{id:'u1', email:'ana@example.com'}}))`);
+  await c.goto(BASE + '#perfil');
+  await c.waitFor(`document.querySelector('.community input')`);
   await c.eval(`document.querySelector('.community input').value = 'Panda'`);
   await c.clickText('Publicar mis XP');
   await c.waitFor(`document.querySelector('.community').textContent.includes('Tu puesto: 2')`);
   ok(await c.eval(`window.__calls.some(c => c.path.endsWith('hanzi_publish_score') &&
-    c.token === 'Bearer sesion' && Object.keys(c.data).sort().join() === 'alias_name,learned_count,score_xp' &&
+    c.token === 'Bearer sesion' && !window.__calls.some(c => c.path.endsWith('signup')) && Object.keys(c.data).sort().join() === 'alias_name,learned_count,score_xp' &&
     c.data.alias_name === 'Panda' && c.data.learned_count === 1 && c.data.score_xp === 20)`), 'publicar envía alias y totales con sesión, sin las fichas');
   await c.clickText('Salir del ranking');
   await c.waitFor(`document.querySelector('.community').textContent.includes('Tu puntaje salió del ranking')`);

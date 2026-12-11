@@ -4,3 +4,7 @@ sources/
 dist/
 __pycache__/
 .claude/settings.local.json
+
+# Claves locales: nunca al repositorio
+.env
+.env.*
