@@ -307,7 +307,7 @@ actualiza acá con su porqué.
 | GitHub Actions | Correr las pruebas en cada pull request | Integrado al repositorio: nadie mergea algo que rompe la app. |
 | Node 22 o más nuevo | Pruebas y controles (`tests/`, `build/*.mjs`) | Ya trae lo necesario (`fetch` y `WebSocket`): no hace falta `npm install`. |
 | Chrome o Edge sin ventana (protocolo DevTools) | Pruebas de punta a punta (`tests/e2e.mjs`) | Usa la app como una persona en un navegador real, sin sumar Playwright ni Puppeteer. |
-| Python 3 | Armar los datos, servidor local y versión Artifact (`build/*.py`) | Ideal para procesar los diccionarios una vez; solo usa la biblioteca estándar. |
+| Python 3 | Armar los datos, servidor local y versión Artifact (`build/*.py`) | Ideal para procesar los diccionarios una vez; solo usa la biblioteca estándar (ver [`requirements.txt`](requirements.txt)). |
 
 ## Datos de terceros y licencias
 

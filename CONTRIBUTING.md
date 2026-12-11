@@ -53,7 +53,9 @@ de ejemplo o programar.
 
 Necesitás [Git](https://git-scm.com/), [Node](https://nodejs.org/) 22 o más
 nuevo, [Python](https://www.python.org/) 3 y Chrome o Edge. No hay nada que
-instalar con `npm`: la app es HTML, CSS y JavaScript sin dependencias.
+instalar con `npm` ni con `pip`: la app es HTML, CSS y JavaScript sin
+dependencias, y los scripts de Python usan solo la biblioteca estándar (lo dice
+[`requirements.txt`](requirements.txt)).
 
 **1. Hacé un fork y clonalo.** En GitHub, tocá «Fork» arriba a la derecha del
 repositorio. Después:

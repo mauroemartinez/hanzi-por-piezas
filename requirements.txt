@@ -1,0 +1,12 @@
+# Hanzi por piezas · dependencias de Python
+#
+# Ninguna: los scripts de build/ (build_data.py, serve.py, make_artifact.py) usan
+# solo la biblioteca estándar. Alcanza con Python 3.10 o más nuevo (las pruebas
+# de GitHub usan 3.12). `pip install -r requirements.txt` no instala nada.
+#
+# Si un cambio suma un paquete, va acá con su versión fija (paquete==x.y.z) y se
+# explica en la tabla «Tecnologías y por qué» del README.
+#
+# Lo demás no es de Python:
+#   - Node 22 o más nuevo: pruebas y controles (tests/, build/*.mjs), sin npm install.
+#   - Chrome o Edge: las pruebas de punta a punta (tests/e2e.mjs).
