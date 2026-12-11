@@ -1,1 +1,10 @@
 * text=auto eol=lf
+
+# Estadística de lenguajes de GitHub (las etiquetas del README): solo cuenta el
+# código escrito a mano. Los datos generados y las librerías copiadas no suman.
+app/data.js linguist-generated
+app/es.js linguist-generated
+app/frases.js linguist-generated
+app/strokes/** linguist-generated
+app/strokes-traditional/** linguist-generated
+app/vendor/** linguist-vendored

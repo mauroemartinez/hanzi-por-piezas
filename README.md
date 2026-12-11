@@ -1,5 +1,21 @@
 # Hanzi por piezas
 
+**Español** · [English](README.en.md)
+
+[![Pruebas](https://github.com/mauroemartinez/hanzi-por-piezas/actions/workflows/tests.yml/badge.svg)](https://github.com/mauroemartinez/hanzi-por-piezas/actions/workflows/tests.yml)
+[![Publicación](https://github.com/mauroemartinez/hanzi-por-piezas/actions/workflows/pages.yml/badge.svg)](https://github.com/mauroemartinez/hanzi-por-piezas/actions/workflows/pages.yml)
+[![Licencia](https://img.shields.io/badge/licencia-AGPL--3.0-blue?style=flat-square)](LICENSE)
+![Último cambio](https://img.shields.io/github/last-commit/mauroemartinez/hanzi-por-piezas?style=flat-square&label=%C3%BAltimo%20cambio)
+
+<!-- lenguajes:inicio -->
+![JavaScript 79.6%](https://img.shields.io/badge/JavaScript-79.6%25-f1e05a?style=flat-square&logo=javascript&logoColor=black)
+![CSS 11.3%](https://img.shields.io/badge/CSS-11.3%25-663399?style=flat-square&logo=css&logoColor=white)
+![Python 5.2%](https://img.shields.io/badge/Python-5.2%25-3572A5?style=flat-square&logo=python&logoColor=white)
+![HTML 1.7%](https://img.shields.io/badge/HTML-1.7%25-e34c26?style=flat-square&logo=html5&logoColor=white)
+![PLpgSQL 1.6%](https://img.shields.io/badge/PLpgSQL-1.6%25-336790?style=flat-square&logo=postgresql&logoColor=white)
+![TypeScript 0.7%](https://img.shields.io/badge/TypeScript-0.7%25-3178c6?style=flat-square&logo=typescript&logoColor=white)
+<!-- lenguajes:fin -->
+
 Página para aprender chino mandarín en la que **ninguna palabra aparece antes que
 sus caracteres, y ningún carácter antes que las piezas con las que se escribe**.
 Dentro de cada nivel, la lista sigue el orden de frecuencia.
@@ -190,13 +206,11 @@ en [supabase/README.md](supabase/README.md). La app solo lleva la URL y la
 **clave publicable**, en `app/community-config.js`. Sin eso, la app anda igual y
 guarda todo en el navegador.
 
-Quien no entra con su cuenta puede igual publicar en el ranking: la sesión
-anónima se crea al publicar por primera vez. El ranking es amistoso:
-cada navegador informa sus XP y la base valida el rango, no el historial de
-estudio. Desde Perfil se puede actualizar o retirar el puntaje. La sesión queda
-en ese navegador: si borrás sus datos, perdés acceso a esa entrada. Antes de
-abrir el ranking a una audiencia grande, evaluá los límites de alta y la
-protección contra bots de Supabase; este cliente todavía no integra CAPTCHA.
+Mirar el ranking no pide nada; para publicar el puntaje hay que entrar con la
+cuenta. El ranking es amistoso: cada navegador informa sus XP y la base valida
+el rango, no el historial de estudio. Desde Perfil se puede actualizar o retirar
+el puntaje. Antes de abrir el ranking a una audiencia grande, conviene revisar
+los límites de alta de Supabase.
 
 ## Cómo apoyar el proyecto
 
@@ -282,32 +296,32 @@ actualiza acá con su porqué.
 
 | Tecnología | Para qué | Por qué esta |
 |---|---|---|
-| HTML, CSS y JavaScript, sin framework | Toda la interfaz (`app/`) | Sin dependencias ni paso de compilación: se edita un archivo y se recarga. Carga rápido en celulares modestos y cualquiera puede leer el código. |
-| `localStorage` | Guardar el progreso en el navegador | Anda sin cuenta y sin conexión; el progreso es de la persona desde el primer minuto. |
-| Service worker y manifest (PWA) | Usarla sin conexión e instalarla | Viene con el navegador, sin librerías. Red primero, así nunca queda una versión vieja. |
-| [Hanzi Writer](https://hanziwriter.org/) | Animar y practicar trazos | Es la referencia para trazos chinos en la web, MIT y liviana. Va copiada en `app/vendor/` para que funcione sin conexión. |
-| FSRS-4.5 | Decidir cuándo repasar cada ficha | El algoritmo de repaso espaciado abierto más preciso hoy. Son pocas líneas en `app.js`, sin librería. |
-| Web Speech API | Pronunciar palabras y oraciones | Viene con el navegador y con voces de mandarín del sistema; sin servidores ni costo. |
-| Grabaciones de [audio-cmn](https://github.com/hugolpz/audio-cmn) | Escuchar cada sílaba en sus cuatro tonos | Voz humana real para comparar tonos, con licencia libre, servida desde jsDelivr. |
-| IBM Plex Sans y Mono, Barlow Condensed | Tipografías | Las de la marca Globalaize; abiertas y legibles en pantallas chicas. |
+| <img src="https://cdn.simpleicons.org/html5" width="16" height="16" alt=""> <img src="https://cdn.simpleicons.org/css" width="16" height="16" alt=""> <img src="https://cdn.simpleicons.org/javascript" width="16" height="16" alt=""> HTML, CSS y JavaScript, sin framework | Toda la interfaz (`app/`) | Sin dependencias ni paso de compilación: se edita un archivo y se recarga. Carga rápido en celulares modestos y cualquiera puede leer el código. |
+| 💾 `localStorage` | Guardar el progreso en el navegador | Anda sin cuenta y sin conexión; el progreso es de la persona desde el primer minuto. |
+| <img src="https://cdn.simpleicons.org/pwa" width="16" height="16" alt=""> Service worker y manifest (PWA) | Usarla sin conexión e instalarla | Viene con el navegador, sin librerías. Red primero, así nunca queda una versión vieja. |
+| ✍️ [Hanzi Writer](https://hanziwriter.org/) | Animar y practicar trazos | Es la referencia para trazos chinos en la web, MIT y liviana. Va copiada en `app/vendor/` para que funcione sin conexión. |
+| 🧠 FSRS-4.5 | Decidir cuándo repasar cada ficha | El algoritmo de repaso espaciado abierto más preciso hoy. Son pocas líneas en `app.js`, sin librería. |
+| 🔊 Web Speech API | Pronunciar palabras y oraciones | Viene con el navegador y con voces de mandarín del sistema; sin servidores ni costo. |
+| 🎙️ <img src="https://cdn.simpleicons.org/jsdelivr" width="16" height="16" alt=""> Grabaciones de [audio-cmn](https://github.com/hugolpz/audio-cmn) | Escuchar cada sílaba en sus cuatro tonos | Voz humana real para comparar tonos, con licencia libre, servida desde jsDelivr. |
+| <img src="https://cdn.simpleicons.org/googlefonts" width="16" height="16" alt=""> IBM Plex Sans y Mono, Barlow Condensed | Tipografías | Las de la marca Globalaize; abiertas y legibles en pantallas chicas. |
 
 **Cuentas y nube**
 
 | Tecnología | Para qué | Por qué esta |
 |---|---|---|
-| [Supabase](https://supabase.com) (PostgreSQL, Auth, reglas RLS) | Cuentas, progreso en la nube y ranking | PostgreSQL de verdad con reglas por fila: cada cuenta ve solo lo suyo sin escribir un servidor. Plan gratis suficiente y datos exportables. La app le habla directo a su API, sin librería. |
-| Google Identity Services | Botón «Continuar con Google» | La forma de entrar con menos fricción, y su ventana muestra la app y no la dirección de Supabase. Si no carga, queda la redirección de Supabase. |
-| Supabase Edge Functions y [Resend](https://resend.com) | Mail de bienvenida (listo, sin activar) | Corre en el mismo proyecto, sin servidor propio; Resend tiene plan gratis y buena entrega. |
+| <img src="https://cdn.simpleicons.org/supabase" width="16" height="16" alt=""> <img src="https://cdn.simpleicons.org/postgresql" width="16" height="16" alt=""> [Supabase](https://supabase.com) (PostgreSQL, Auth, reglas RLS) | Cuentas, progreso en la nube y ranking | PostgreSQL de verdad con reglas por fila: cada cuenta ve solo lo suyo sin escribir un servidor. Plan gratis suficiente y datos exportables. La app le habla directo a su API, sin librería. |
+| <img src="https://cdn.simpleicons.org/google" width="16" height="16" alt=""> Google Identity Services | Botón «Continuar con Google» | La forma de entrar con menos fricción, y su ventana muestra la app y no la dirección de Supabase. Si no carga, queda la redirección de Supabase. |
+| <img src="https://cdn.simpleicons.org/supabase" width="16" height="16" alt=""> <img src="https://cdn.simpleicons.org/resend/000000/ffffff" width="16" height="16" alt=""> Supabase Edge Functions y [Resend](https://resend.com) | Mail de bienvenida (listo, sin activar) | Corre en el mismo proyecto, sin servidor propio; Resend tiene plan gratis y buena entrega. |
 
 **Publicación y desarrollo**
 
 | Tecnología | Para qué | Por qué esta |
 |---|---|---|
-| GitHub Pages | Publicar la página | Gratis, sin servidor, y se publica sola con cada cambio en `main`. |
-| GitHub Actions | Correr las pruebas en cada pull request | Integrado al repositorio: nadie mergea algo que rompe la app. |
-| Node 22 o más nuevo | Pruebas y controles (`tests/`, `build/*.mjs`) | Ya trae lo necesario (`fetch` y `WebSocket`): no hace falta `npm install`. |
-| Chrome o Edge sin ventana (protocolo DevTools) | Pruebas de punta a punta (`tests/e2e.mjs`) | Usa la app como una persona en un navegador real, sin sumar Playwright ni Puppeteer. |
-| Python 3 | Armar los datos, servidor local y versión Artifact (`build/*.py`) | Ideal para procesar los diccionarios una vez; solo usa la biblioteca estándar (ver [`requirements.txt`](requirements.txt)). |
+| <img src="https://cdn.simpleicons.org/githubpages/222222/ffffff" width="16" height="16" alt=""> GitHub Pages | Publicar la página | Gratis, sin servidor, y se publica sola con cada cambio en `main`. |
+| <img src="https://cdn.simpleicons.org/githubactions" width="16" height="16" alt=""> GitHub Actions | Correr las pruebas en cada pull request | Integrado al repositorio: nadie mergea algo que rompe la app. |
+| <img src="https://cdn.simpleicons.org/nodedotjs" width="16" height="16" alt=""> Node 22 o más nuevo | Pruebas y controles (`tests/`, `build/*.mjs`) | Ya trae lo necesario (`fetch` y `WebSocket`): no hace falta `npm install`. |
+| <img src="https://cdn.simpleicons.org/googlechrome" width="16" height="16" alt=""> Chrome o Edge sin ventana (protocolo DevTools) | Pruebas de punta a punta (`tests/e2e.mjs`) | Usa la app como una persona en un navegador real, sin sumar Playwright ni Puppeteer. |
+| <img src="https://cdn.simpleicons.org/python" width="16" height="16" alt=""> Python 3 | Armar los datos, servidor local y versión Artifact (`build/*.py`) | Ideal para procesar los diccionarios una vez; solo usa la biblioteca estándar (ver [`requirements.txt`](requirements.txt)). |
 
 ## Datos de terceros y licencias
 

@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title>Hanzi por piezas: how it works</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#3fb6e8"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="800" fill="#0b1626"/>
+  <text x="40" y="54" fill="#eef0ec" font-size="28" font-weight="700">Hanzi por piezas · how it works</text>
+  <text x="40" y="82" fill="#9fb0c8" font-size="15">Everything runs in the browser. The cloud is optional: it only stores the progress of people who sign in.</text>
+
+  <!-- navegador -->
+  <rect x="40" y="110" width="580" height="470" rx="14" fill="#102036" stroke="#3fb6e8" stroke-width="2"/>
+  <text x="64" y="142" fill="#7cc8ee" font-size="15" font-weight="700" letter-spacing="1.5">YOUR BROWSER · PHONE OR COMPUTER</text>
+
+  <g font-size="14" fill="#c9d4e2">
+    <rect x="64" y="160" width="262" height="124" rx="10" fill="#0b1626" stroke="#2b4466"/>
+    <text x="80" y="188" fill="#eef0ec" font-size="17" font-weight="700">The app</text>
+    <text x="80" y="214">index.html · app.js · styles.css</text>
+    <text x="80" y="236">HTML, CSS and JS, no framework</text>
+    <text x="80" y="258">FSRS-4.5 spaced repetition</text>
+
+    <rect x="342" y="160" width="254" height="124" rx="10" fill="#0b1626" stroke="#2b4466"/>
+    <text x="358" y="188" fill="#eef0ec" font-size="17" font-weight="700">The data</text>
+    <text x="358" y="214">data.js: 13,141 HSK items</text>
+    <text x="358" y="236">strokes (strokes/)</text>
+    <text x="358" y="258">idioms, examples and grammar</text>
+
+    <rect x="64" y="300" width="262" height="124" rx="10" fill="#0b1626" stroke="#2b4466"/>
+    <text x="80" y="328" fill="#eef0ec" font-size="17" font-weight="700">Your progress</text>
+    <text x="80" y="354">browser localStorage</text>
+    <text x="80" y="376">cards, settings, streak, favorites</text>
+    <text x="80" y="398">works without an account</text>
+
+    <rect x="342" y="300" width="254" height="124" rx="10" fill="#0b1626" stroke="#2b4466"/>
+    <text x="358" y="328" fill="#eef0ec" font-size="17" font-weight="700">Offline</text>
+    <text x="358" y="354">service worker: a copy of</text>
+    <text x="358" y="376">the app files</text>
+    <text x="358" y="398">installs as an app (PWA)</text>
+
+    <rect x="64" y="440" width="532" height="116" rx="10" fill="#0b1626" stroke="#2b4466"/>
+    <text x="80" y="468" fill="#eef0ec" font-size="17" font-weight="700">Voice and strokes</text>
+    <text x="80" y="494">Web Speech: speaks with the Mandarin voices of the device</text>
+    <text x="80" y="516">Hanzi Writer: animates and checks strokes (bundled, works offline)</text>
+    <text x="80" y="538">syllables recorded by people to compare tones</text>
+  </g>
+
+  <!-- servicios -->
+  <g font-size="14" fill="#c9d4e2">
+    <rect x="740" y="110" width="420" height="92" rx="12" fill="#102036" stroke="#2b4466"/>
+    <text x="760" y="140" fill="#eef0ec" font-size="17" font-weight="700">GitHub Pages</text>
+    <text x="760" y="166">publishes the site for free, on every change to main</text>
+    <text x="760" y="188" fill="#9fb0c8">mauroemartinez.github.io/hanzi-por-piezas</text>
+
+    <rect x="740" y="222" width="420" height="200" rx="12" fill="#102036" stroke="#3fb6e8"/>
+    <text x="760" y="252" fill="#eef0ec" font-size="17" font-weight="700">Supabase · São Paulo</text>
+    <text x="1140" y="252" fill="#7cc8ee" font-size="13" text-anchor="end">optional</text>
+    <text x="760" y="280">accounts (Auth) with Google</text>
+    <text x="760" y="304">progress table: one row per document</text>
+    <text x="760" y="328">RLS rules: each account sees only its own</text>
+    <text x="760" y="352">leaderboard: only the alias and XP you publish</text>
+    <text x="760" y="376">the most recently edited card wins,</text>
+    <text x="760" y="398">in the app and on the server</text>
+
+    <rect x="740" y="442" width="420" height="64" rx="12" fill="#102036" stroke="#2b4466"/>
+    <text x="760" y="470" fill="#eef0ec" font-size="17" font-weight="700">Google</text>
+    <text x="760" y="492">"Continue with Google" button to sign in</text>
+
+    <rect x="740" y="522" width="420" height="58" rx="12" fill="#102036" stroke="#2b4466"/>
+    <text x="760" y="548" fill="#eef0ec" font-size="17" font-weight="700">jsDelivr</text>
+    <text x="760" y="568">syllable recordings (audio-cmn)</text>
+  </g>
+
+  <!-- flechas -->
+  <g stroke="#3fb6e8" stroke-width="2" fill="none">
+    <path d="M740 156H624" marker-end="url(#a)"/>
+    <path d="M740 322H624" marker-start="url(#a)" marker-end="url(#a)"/>
+    <path d="M740 474H624" marker-end="url(#a)"/>
+    <path d="M740 551H624" marker-end="url(#a)"/>
+  </g>
+  <g font-size="13" fill="#7cc8ee" text-anchor="middle">
+    <text x="682" y="148">files</text>
+    <text x="682" y="314">progress</text>
+    <text x="682" y="466">sign in</text>
+    <text x="682" y="543">audio</text>
+  </g>
+
+  <!-- datos -->
+  <text x="40" y="630" fill="#7cc8ee" font-size="15" font-weight="700" letter-spacing="1.5">HOW THE DATA IS BUILT · ONCE, ON A COMPUTER</text>
+  <g font-size="14" fill="#c9d4e2">
+    <rect x="40" y="648" width="330" height="110" rx="10" fill="#102036" stroke="#2b4466"/>
+    <text x="58" y="676" fill="#eef0ec" font-size="16" font-weight="700">Open sources</text>
+    <text x="58" y="700">HSK 3.0 vocabulary and levels</text>
+    <text x="58" y="722">CC-CEDICT · Make Me a Hanzi</text>
+    <text x="58" y="744">translations in build/es.json</text>
+
+    <rect x="430" y="648" width="330" height="110" rx="10" fill="#102036" stroke="#2b4466"/>
+    <text x="448" y="676" fill="#eef0ec" font-size="16" font-weight="700">build/build_data.py</text>
+    <text x="448" y="700">orders each word after</text>
+    <text x="448" y="722">its characters, and each</text>
+    <text x="448" y="744">character after its pieces</text>
+
+    <rect x="820" y="648" width="340" height="110" rx="10" fill="#102036" stroke="#2b4466"/>
+    <text x="838" y="676" fill="#eef0ec" font-size="16" font-weight="700">app/data.js and strokes</text>
+    <text x="838" y="700">files ready for the site;</text>
+    <text x="838" y="722">idioms and examples are checked by</text>
+    <text x="838" y="744">build/check_frases.mjs</text>
+  </g>
+  <g stroke="#3fb6e8" stroke-width="2" fill="none">
+    <path d="M370 703H426" marker-end="url(#a)"/>
+    <path d="M760 703H816" marker-end="url(#a)"/>
+  </g>
+</svg>

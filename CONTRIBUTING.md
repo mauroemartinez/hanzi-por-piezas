@@ -214,6 +214,10 @@ pinyin sea una lectura conocida de su carácter. Subí al pull request tanto el
   justificación, y el diagrama [`docs/como-funciona.svg`](docs/como-funciona.svg)
   si cambia cómo se conectan las partes. Si cambia el camino de un aporte, también
   [`docs/como-colaborar.svg`](docs/como-colaborar.svg).
+- **El README va en dos idiomas**: [README.md](README.md) (español, el principal) y
+  [README.en.md](README.en.md) (inglés). Si cambiás uno, cambiá el otro. Los
+  diagramas también: `docs/como-*.svg` en español y `docs/how-*.svg` en inglés.
+  Las etiquetas de lenguajes de arriba se regeneran con `node build/badges.mjs`.
 - **Comentarios y textos de la interfaz en español.** Los comentarios explican
   el porqué, no repiten el código.
 - **Los números del juego** (XP, descansos, medallas, niveles de los compañeros)
