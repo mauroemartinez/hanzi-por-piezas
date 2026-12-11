@@ -262,9 +262,48 @@ las reglas del código y cómo aportar contenido están en
 |---|---|
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Cómo colaborar: issues, contenido, código y pull requests |
 | [ROADMAP.md](ROADMAP.md) | Reglas de diseño, lo pendiente y lo hecho |
+| [Tecnologías y por qué](#tecnologías-y-por-qué) | Qué usa la app y por qué cada cosa |
 | [docs/arquitectura.md](docs/arquitectura.md) | Mapa del código, qué se guarda y recetas para cambios comunes |
 | [docs/guia-de-traduccion.md](docs/guia-de-traduccion.md) | Criterios para traducir al español |
 | [supabase/README.md](supabase/README.md) | Paso a paso del proyecto de Supabase: cuentas, progreso en la nube y ranking |
+
+## Tecnologías y por qué
+
+Se elige lo más simple que alcance: cuanto menos haya que instalar y mantener,
+más fácil es sumarse al proyecto y más dura la app sin tocarla. **Esta tabla se
+mantiene al día**: si un cambio suma, saca o reemplaza una tecnología, se
+actualiza acá con su porqué.
+
+**La app (lo que corre en el navegador)**
+
+| Tecnología | Para qué | Por qué esta |
+|---|---|---|
+| HTML, CSS y JavaScript, sin framework | Toda la interfaz (`app/`) | Sin dependencias ni paso de compilación: se edita un archivo y se recarga. Carga rápido en celulares modestos y cualquiera puede leer el código. |
+| `localStorage` | Guardar el progreso en el navegador | Anda sin cuenta y sin conexión; el progreso es de la persona desde el primer minuto. |
+| Service worker y manifest (PWA) | Usarla sin conexión e instalarla | Viene con el navegador, sin librerías. Red primero, así nunca queda una versión vieja. |
+| [Hanzi Writer](https://hanziwriter.org/) | Animar y practicar trazos | Es la referencia para trazos chinos en la web, MIT y liviana. Va copiada en `app/vendor/` para que funcione sin conexión. |
+| FSRS-4.5 | Decidir cuándo repasar cada ficha | El algoritmo de repaso espaciado abierto más preciso hoy. Son pocas líneas en `app.js`, sin librería. |
+| Web Speech API | Pronunciar palabras y oraciones | Viene con el navegador y con voces de mandarín del sistema; sin servidores ni costo. |
+| Grabaciones de [audio-cmn](https://github.com/hugolpz/audio-cmn) | Escuchar cada sílaba en sus cuatro tonos | Voz humana real para comparar tonos, con licencia libre, servida desde jsDelivr. |
+| IBM Plex Sans y Mono, Barlow Condensed | Tipografías | Las de la marca Globalaize; abiertas y legibles en pantallas chicas. |
+
+**Cuentas y nube**
+
+| Tecnología | Para qué | Por qué esta |
+|---|---|---|
+| [Supabase](https://supabase.com) (PostgreSQL, Auth, reglas RLS) | Cuentas, progreso en la nube y ranking | PostgreSQL de verdad con reglas por fila: cada cuenta ve solo lo suyo sin escribir un servidor. Plan gratis suficiente y datos exportables. La app le habla directo a su API, sin librería. |
+| Google Identity Services | Botón «Continuar con Google» | La forma de entrar con menos fricción, y su ventana muestra la app y no la dirección de Supabase. Si no carga, queda la redirección de Supabase. |
+| Supabase Edge Functions y [Resend](https://resend.com) | Mail de bienvenida (listo, sin activar) | Corre en el mismo proyecto, sin servidor propio; Resend tiene plan gratis y buena entrega. |
+
+**Publicación y desarrollo**
+
+| Tecnología | Para qué | Por qué esta |
+|---|---|---|
+| GitHub Pages | Publicar la página | Gratis, sin servidor, y se publica sola con cada cambio en `main`. |
+| GitHub Actions | Correr las pruebas en cada pull request | Integrado al repositorio: nadie mergea algo que rompe la app. |
+| Node 22 o más nuevo | Pruebas y controles (`tests/`, `build/*.mjs`) | Ya trae lo necesario (`fetch` y `WebSocket`): no hace falta `npm install`. |
+| Chrome o Edge sin ventana (protocolo DevTools) | Pruebas de punta a punta (`tests/e2e.mjs`) | Usa la app como una persona en un navegador real, sin sumar Playwright ni Puppeteer. |
+| Python 3 | Armar los datos, servidor local y versión Artifact (`build/*.py`) | Ideal para procesar los diccionarios una vez; solo usa la biblioteca estándar. |
 
 ## Datos de terceros y licencias
 

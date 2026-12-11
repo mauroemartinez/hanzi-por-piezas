@@ -204,6 +204,10 @@ pinyin sea una lectura conocida de su carácter. Subí al pull request tanto el
   medalla, un compañero, un juego o un ajuste.
 - **Sin dependencias nuevas** salvo que sea imprescindible. No hay paso de
   compilación y queremos que siga así.
+- **Tecnologías**: si tu cambio suma, saca o reemplaza una tecnología (una
+  librería, un servicio, una herramienta), actualizá la tabla
+  [«Tecnologías y por qué»](README.md#tecnologías-y-por-qué) del README con su
+  justificación.
 - **Comentarios y textos de la interfaz en español.** Los comentarios explican
   el porqué, no repiten el código.
 - **Los números del juego** (XP, descansos, medallas, niveles de los compañeros)

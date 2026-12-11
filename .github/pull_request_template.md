@@ -11,6 +11,7 @@
 - [ ] Si cambió una traducción: seguí `docs/guia-de-traduccion.md` y regeneré los datos.
 - [ ] Si cambió frases o ejemplos: corrí `node build/check_frases.mjs --write` y subí `app/frases.js`.
 - [ ] Si cambió lo que se guarda: las copias anteriores siguen cargando, y lo cuento acá.
+- [ ] Si sumé, saqué o cambié una tecnología: actualicé «Tecnologías y por qué» en el README.
 - [ ] Actualicé el `ROADMAP.md` si corresponde.
 
 ¿Primera vez? [CONTRIBUTING.md](https://github.com/mauroemartinez/hanzi-por-piezas/blob/main/CONTRIBUTING.md) tiene el paso a paso.
