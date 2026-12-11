@@ -975,6 +975,46 @@ async function cuenta() {
     'a quien empieza, Hoy le ofrece crear la cuenta');
   consoleErrors.push(...g.logs);
   await g.close();
+
+  // Botón oficial de Google (simulado): sin pasar por la página de Supabase, y mail de bienvenida.
+  const o = await desktop();
+  await o.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    Object.defineProperty(window, 'HP_COMMUNITY', {value: {url:'${SB}', key:'sb_publishable_simulada',
+      googleClientId: 'prueba.apps.googleusercontent.com', welcome: true}, writable:false});
+    window.__calls = [];
+    window.google = { accounts: { id: {
+      initialize(opts) { window.__gis = opts; },
+      renderButton(el) { const b = document.createElement('button'); b.type = 'button'; b.className = 'gsi-fake'; b.textContent = 'Continuar con Google';
+        b.onclick = () => window.__gis.callback({ credential: 'jwt-de-google' }); el.append(b); },
+    } } };
+    const originalFetch = window.fetch;
+    const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
+    window.fetch = async (url, options = {}) => {
+      if (!String(url).startsWith('${SB}/')) return originalFetch(url, options);
+      const u = new URL(url);
+      const data = options.body ? JSON.parse(options.body) : null;
+      window.__calls.push({ path: u.pathname, grant: u.searchParams.get('grant_type'), token: (options.headers || {}).Authorization || '', data });
+      const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } });
+      if (u.pathname === '/auth/v1/token' && u.searchParams.get('grant_type') === 'id_token') {
+        const good = data.provider === 'google' && data.id_token === 'jwt-de-google' && window.__gis.client_id === 'prueba.apps.googleusercontent.com'
+          && (await sha(data.nonce)) === window.__gis.nonce;
+        return good ? json({ access_token: 'cuenta', refresh_token: 'r1', expires_in: 3600, user: { id: 'u3', email: 'caro@example.com' } }) : json({ msg: 'nonce' }, 400);
+      }
+      if (u.pathname === '/rest/v1/progress') return json([]);
+      return json(true);
+    };
+  ` });
+  await o.storage(`localStorage.clear()`);
+  await o.goto(BASE + '#ajustes');
+  await o.waitFor(`document.querySelector('.account .gsi-fake')`);
+  ok(await o.eval(`document.querySelector('.account .btn-primary').hidden`), 'con el ID de Google se usa su botón oficial, no la redirección');
+  await o.click('.account .gsi-fake');
+  await o.waitFor(`document.querySelector('.account').textContent.includes('Entraste como caro@example.com')`);
+  ok(await o.eval(`!window.__calls.some(c => c.path === '/auth/v1/authorize') && location.search === ''`), 'entra sin pasar por la página de Supabase');
+  ok(await until(() => o.eval(`window.__calls.filter(c => c.path === '/functions/v1/bienvenida' && c.token === 'Bearer cuenta').length === 1`), true),
+    'la primera vez pide el mail de bienvenida, una sola vez');
+  consoleErrors.push(...o.logs);
+  await o.close();
 }
 
 // =====================================================================

@@ -75,6 +75,14 @@ Supabase los usa.
 6. Volvé a Supabase (paso 1): activá **Enable Sign in with Google**, pegá el
    Client ID y el Client secret → **Save**.
 
+**Botón oficial de Google.** Si en `app/community-config.js` está
+`googleClientId` (el *Client ID*, que es público), la app usa el botón de Google
+Identity Services: la ventana de Google muestra la dirección de la app y no la de
+Supabase, y no hay redirección. Para probarlo en la compu, sumá
+`http://localhost:8765` y `http://localhost` a los *Authorized JavaScript
+origins* del cliente. Si el botón no carga (bloqueado o sin red), la app vuelve
+sola a la redirección de siempre.
+
 ### 5. Direcciones permitidas
 
 **Authentication** → **URL Configuration**:
@@ -128,9 +136,37 @@ y con un límite de pocos por hora.
 
 4. En `app/community-config.js`, `email: true`.
 
+### 8. (Opcional) Mail de bienvenida
+
+Al crear la cuenta, a cada persona le llega un mail de bienvenida, una sola vez.
+Lo manda la función [`functions/bienvenida`](functions/bienvenida/index.ts) con
+[Resend](https://resend.com), y la tabla `public.welcome` (está en
+`schema.sql`) evita que se repita.
+
+1. **Resend**: creá la cuenta, andá a **Domains** → **Add domain** y agregá el
+   dominio desde el que se va a mandar (por ejemplo `globalaize.com`). Te da unos
+   registros DNS: cargalos donde administrás el dominio y esperá a que diga
+   *Verified*. Después **API Keys** → **Create API key** (permiso *Sending
+   access*). Esa clave es secreta: va solo a Supabase.
+2. **Supabase → SQL Editor**: volvé a correr `schema.sql` entero (crea la tabla
+   `welcome`; lo demás queda igual).
+3. **Supabase → Edge Functions → Secrets**: agregá `RESEND_API_KEY` con la clave
+   de Resend, y `WELCOME_FROM` con el remitente, por ejemplo
+   `Hanzi por piezas <hola@globalaize.com>` (tiene que ser del dominio verificado).
+4. **Edge Functions → Deploy a new function → Via Editor**: nombre
+   `bienvenida`, pegá el contenido de `functions/bienvenida/index.ts` y
+   **Deploy**. En los detalles de la función, apagá **Verify JWT** (la función
+   comprueba la sesión ella misma).
+5. En `app/community-config.js`, `welcome: true`.
+
+Con la misma cuenta de Resend se puede hacer el paso 7 (SMTP) y activar entrar
+con un código por mail.
+
 ## Cómo funciona
 
-- **Entrar con Google** usa el flujo PKCE: la app manda a Google, Google vuelve a
+- **Entrar con Google**: con `googleClientId`, el botón oficial de Google
+  devuelve un token que la app cambia por la sesión de Supabase (con un *nonce*
+  que ata la respuesta a ese intento). Sin él, o si no carga, usa el flujo PKCE: la app manda a Google, Google vuelve a
   la página con `?code=…`, y `community.js` lo cambia por una sesión antes de que
   arranque la app. La sesión se guarda en `localStorage` (`hp1.account.<url>`) y
   se renueva sola.

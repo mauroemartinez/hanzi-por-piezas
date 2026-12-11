@@ -78,6 +78,19 @@ end $$;
 revoke all on function public.hanzi_save_doc(text, jsonb), public.hanzi_delete_my_data() from public, anon;
 grant execute on function public.hanzi_save_doc(text, jsonb), public.hanzi_delete_my_data() to authenticated;
 
+-- Mail de bienvenida: una fila por cuenta a la que ya se le mandó (lo usa la función «bienvenida»).
+-- La crea la propia persona con su sesión; no se puede borrar, así no se reenvía.
+create table if not exists public.welcome (
+  user_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  sent_at timestamptz not null default now()
+);
+alter table public.welcome enable row level security;
+drop policy if exists own_welcome on public.welcome;
+create policy own_welcome on public.welcome for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+revoke all on public.welcome from anon, authenticated;
+grant insert on public.welcome to authenticated;
+
 -- ================================================================ 2. RANKING OPCIONAL
 -- No toca el progreso: la app manda alias, XP y cantidad de fichas, y
 -- la base valida el rango. Salir del ranking borra la fila.

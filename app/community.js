@@ -92,6 +92,41 @@
       code_challenge: challenge, code_challenge_method: 's256',
     }));
   }
+  // Botón de Google dentro de la página (Google Identity Services): la ventana de Google
+  // muestra la dirección de la app y no la de Supabase. Si no carga, queda la redirección.
+  let gisLoad = null;
+  function loadGis() {
+    if (window.google?.accounts?.id) return Promise.resolve();
+    gisLoad = gisLoad || new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.async = true;
+      s.onload = () => (window.google?.accounts?.id ? resolve() : reject(new Error('sin Google')));
+      s.onerror = () => { gisLoad = null; reject(new Error('sin Google')); };
+      document.head.append(s);
+      setTimeout(() => reject(new Error('Google tardó demasiado')), 8000);
+    });
+    return gisLoad;
+  }
+  const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  async function googleButton(el, onError) {
+    await loadGis();
+    // El nonce ata la respuesta de Google a este intento: Google recibe su hash y Supabase lo compara.
+    const nonce = b64url(crypto.getRandomValues(new Uint8Array(24)));
+    const hashed = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce)));
+    window.google.accounts.id.initialize({
+      client_id: cfg.googleClientId, nonce: hashed, ux_mode: 'popup', auto_select: false, itp_support: true,
+      callback: async ({ credential }) => {
+        try {
+          keep(account, await post('/auth/v1/token?grant_type=id_token', { provider: 'google', id_token: credential, nonce }));
+          lastError = '';
+          changed();
+        } catch (e) { if (onError) onError(e); }
+      },
+    });
+    window.google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', locale: 'es-419' });
+  }
+
   // Al volver de Google la dirección trae ?code=…: se cambia por la sesión y se limpia la barra
   // antes de que arranque la app, así el ruteo por # no se entera.
   let lastError = '';
@@ -124,7 +159,13 @@
     window.HP_AUTH = {
       ready,
       google: cfg.google === false ? null : google,
+      googleButton: cfg.google !== false && /\.apps\.googleusercontent\.com$/.test(cfg.googleClientId || '') ? googleButton : null,
       email: cfg.email === true,
+      // Mail de bienvenida (función «bienvenida» de Supabase). La función lo manda una sola vez.
+      async welcome() {
+        if (cfg.welcome !== true) return;
+        try { await post('/functions/v1/bienvenida', {}, await accountToken()); } catch (e) { /* no es grave: no frena el login */ }
+      },
       user: () => account.get()?.user || null,
       error: () => lastError,
       clearError() { lastError = ''; },

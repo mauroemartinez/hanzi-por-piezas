@@ -173,7 +173,11 @@ Son cuatro mecanismos separados:
    `initAccount` la conecta al arrancar y `accountChanged` la conecta o la
    suelta cuando se entra, se sale o se cambia de cuenta en otra pestaña.
    `accountInvite` es la invitación de Hoy y `loginControls`, los botones de
-   entrar que comparte con Ajustes. En el
+   entrar que comparte con Ajustes y el ranking. Con `googleClientId` el botón
+   es el oficial de Google (`googleButton`, sin redirección); si no carga, queda
+   el de redirección. La primera vez que una cuenta entra en un navegador, la app
+   pide el mail de bienvenida (`HP_AUTH.welcome`, función
+   `supabase/functions/bienvenida`), que la base manda una sola vez por cuenta. En el
    servidor, `hanzi_save_doc` también deja ganar la ficha más nueva. Dentro de un
    iframe (la versión Artifact) no hay cuenta: ahí manda el punto 2.
 4. **Ranking** (`community.js`). Opcional. Solo publica un alias, la XP y la

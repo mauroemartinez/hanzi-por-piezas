@@ -34,7 +34,10 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
       Hoy invita a registrarse a quien empieza y a subir lo del navegador a quien
       ya estudió: entrar alcanza, la subida es automática. Código, SQL y pruebas listos; paso a paso en [supabase/README.md](supabase/README.md).
 - [x] Proyecto de Supabase creado y conectado; `schema.sql` probado contra la base real.
-- [ ] Probar el login con Google en dos dispositivos.
+- [x] Login con Google probado por el usuario. La ventana de Google muestra la
+      dirección de la app (botón oficial de Google, sin pasar por Supabase).
+- [ ] Mail de bienvenida: código listo (`supabase/functions/bienvenida`); falta
+      Resend con un dominio verificado y publicar la función (paso 8 de la guía).
 - [ ] Entrar por mail en producción: necesita un SMTP propio (paso 7 de la guía).
 - [x] Plantillas de issue y de pull request, y una acción que corra
       `node tests/e2e.mjs` en cada pull request.

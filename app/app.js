@@ -997,6 +997,7 @@ function accountChanged() {
       // La primera vez que esta cuenta entra en este navegador, se cuenta qué pasó con lo de acá.
       if (sync.state !== 'ok' || lsGet(LS_SEEN) === user.id) return;
       lsSet(LS_SEEN, user.id);
+      auth.welcome();
       const n = stats().learned;
       notice(hadLocal ? 'Listo: lo de este navegador ya está en tu cuenta (' + fmt(n) + plural(n, ' ficha aprendida', ' fichas aprendidas') + ').'
         : 'Listo: tu cuenta está creada. Lo que estudies se guarda solo.');
@@ -1086,7 +1087,14 @@ function loginControls(auth, msg, extra) {
       busy(g, true); msg.textContent = 'Abriendo Google…';
       try { await savePending(); await auth.google(); } catch (e) { busy(g, false); msg.textContent = 'No se pudo abrir Google. Probá de nuevo.'; }
     } });
-    out.push(h('div', { class: 'inline' }, g, extra));
+    if (auth.googleButton) {
+      // El botón oficial de Google; si no carga (bloqueado o sin red), vuelve el de siempre.
+      const slot = h('div', { class: 'gsi-slot' });
+      g.hidden = true;
+      auth.googleButton(slot, () => { msg.textContent = 'No se pudo entrar con Google. Probá de nuevo.'; })
+        .catch(() => { slot.remove(); g.hidden = false; });
+      out.push(h('div', { class: 'inline' }, slot, g, extra));
+    } else out.push(h('div', { class: 'inline' }, g, extra));
   } else if (extra) out.push(h('div', { class: 'inline' }, extra));
   if (auth.email) {
     const mail = h('input', { type: 'email', required: true, autocomplete: 'email', placeholder: 'tu@mail.com' });
