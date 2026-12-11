@@ -4,6 +4,11 @@ Cómo está armada la app y dónde tocar para cada tipo de cambio. Si venís a
 aportar, leé primero [CONTRIBUTING](../CONTRIBUTING.md) y las reglas de diseño del
 [ROADMAP](../ROADMAP.md).
 
+![Cómo funciona Hanzi por piezas](como-funciona.svg)
+
+Las tecnologías y el porqué de cada una están en el
+[README](../README.md#tecnologías-y-por-qué).
+
 - [Panorama](#panorama)
 - [Cómo arranca](#cómo-arranca)
 - [`app/app.js` por secciones](#appappjs-por-secciones)

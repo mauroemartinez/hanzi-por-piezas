@@ -212,6 +212,8 @@ maneras, con o sin saber programar:
 
 ### Contribuir con código
 
+![Cómo se recibe una colaboración: fork, rama, cambios y pruebas, pull request, pruebas automáticas, revisión en Globalaize, merge y publicación](docs/como-colaborar.svg)
+
 Cualquiera puede proponer un cambio. Nadie de afuera sube directo a este
 repositorio: se trabaja en una copia propia (un *fork*) y se manda un *pull
 request*, que revisamos en Globalaize.
@@ -268,6 +270,8 @@ las reglas del código y cómo aportar contenido están en
 | [supabase/README.md](supabase/README.md) | Paso a paso del proyecto de Supabase: cuentas, progreso en la nube y ranking |
 
 ## Tecnologías y por qué
+
+![Cómo funciona Hanzi por piezas: la app corre en el navegador; GitHub Pages la publica, Supabase guarda el progreso de quien entra con su cuenta, Google se usa para entrar y jsDelivr sirve las grabaciones](docs/como-funciona.svg)
 
 Se elige lo más simple que alcance: cuanto menos haya que instalar y mantener,
 más fácil es sumarse al proyecto y más dura la app sin tocarla. **Esta tabla se

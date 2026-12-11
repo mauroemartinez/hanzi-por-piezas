@@ -49,6 +49,8 @@ de ejemplo o programar.
 
 ## Tu primer pull request, paso a paso
 
+![Cómo se recibe una colaboración: fork, rama, cambios y pruebas, pull request, pruebas automáticas, revisión en Globalaize, merge y publicación](docs/como-colaborar.svg)
+
 Necesitás [Git](https://git-scm.com/), [Node](https://nodejs.org/) 22 o más
 nuevo, [Python](https://www.python.org/) 3 y Chrome o Edge. No hay nada que
 instalar con `npm`: la app es HTML, CSS y JavaScript sin dependencias.
@@ -207,7 +209,9 @@ pinyin sea una lectura conocida de su carácter. Subí al pull request tanto el
 - **Tecnologías**: si tu cambio suma, saca o reemplaza una tecnología (una
   librería, un servicio, una herramienta), actualizá la tabla
   [«Tecnologías y por qué»](README.md#tecnologías-y-por-qué) del README con su
-  justificación.
+  justificación, y el diagrama [`docs/como-funciona.svg`](docs/como-funciona.svg)
+  si cambia cómo se conectan las partes. Si cambia el camino de un aporte, también
+  [`docs/como-colaborar.svg`](docs/como-colaborar.svg).
 - **Comentarios y textos de la interfaz en español.** Los comentarios explican
   el porqué, no repiten el código.
 - **Los números del juego** (XP, descansos, medallas, niveles de los compañeros)

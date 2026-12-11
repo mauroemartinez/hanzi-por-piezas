@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title>Hanzi por piezas: cómo se recibe una colaboración</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#3fb6e8"/>
+    </marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#f0a35e"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="600" fill="#0b1626"/>
+  <text x="40" y="54" fill="#eef0ec" font-size="28" font-weight="700">Cómo se recibe una colaboración</text>
+  <text x="40" y="82" fill="#9fb0c8" font-size="15">Nadie de afuera sube directo: se trabaja en una copia propia y se manda un pull request, que revisamos en Globalaize.</text>
+
+  <text x="40" y="124" fill="#7cc8ee" font-size="14" font-weight="700" letter-spacing="1.5">QUIEN COLABORA, EN SU COMPU</text>
+  <g font-size="14" fill="#c9d4e2">
+    <rect x="40" y="138" width="250" height="118" rx="12" fill="#102036" stroke="#2b4466"/>
+    <text x="58" y="168" fill="#3fb6e8" font-size="15" font-weight="700">1</text>
+    <text x="78" y="168" fill="#eef0ec" font-size="17" font-weight="700">Fork y clon</text>
+    <text x="58" y="194">su copia del repositorio</text>
+    <text x="58" y="216" fill="#9fb0c8">botón «Fork» y</text>
+    <text x="58" y="236" fill="#9fb0c8">git clone</text>
+
+    <rect x="330" y="138" width="250" height="118" rx="12" fill="#102036" stroke="#2b4466"/>
+    <text x="348" y="168" fill="#3fb6e8" font-size="15" font-weight="700">2</text>
+    <text x="368" y="168" fill="#eef0ec" font-size="17" font-weight="700">Rama nueva</text>
+    <text x="348" y="194">un nombre que diga qué hace</text>
+    <text x="348" y="216" fill="#9fb0c8">git switch -c</text>
+    <text x="348" y="236" fill="#9fb0c8">ejemplos-hsk2</text>
+
+    <rect x="620" y="138" width="250" height="118" rx="12" fill="#102036" stroke="#2b4466"/>
+    <text x="638" y="168" fill="#3fb6e8" font-size="15" font-weight="700">3</text>
+    <text x="658" y="168" fill="#eef0ec" font-size="17" font-weight="700">Cambios y pruebas</text>
+    <text x="638" y="194">la app en localhost:8765</text>
+    <text x="638" y="216" fill="#9fb0c8">node tests/e2e.mjs</text>
+    <text x="638" y="236" fill="#9fb0c8">todo en verde</text>
+
+    <rect x="910" y="138" width="250" height="118" rx="12" fill="#102036" stroke="#3fb6e8"/>
+    <text x="928" y="168" fill="#3fb6e8" font-size="15" font-weight="700">4</text>
+    <text x="948" y="168" fill="#eef0ec" font-size="17" font-weight="700">Pull request</text>
+    <text x="928" y="194">contra main, contando</text>
+    <text x="928" y="216">qué problema resuelve</text>
+    <text x="928" y="236" fill="#9fb0c8">git push y abrir el PR</text>
+  </g>
+
+  <text x="40" y="306" fill="#7cc8ee" font-size="14" font-weight="700" letter-spacing="1.5">EN GITHUB</text>
+  <g font-size="14" fill="#c9d4e2">
+    <rect x="910" y="320" width="250" height="118" rx="12" fill="#102036" stroke="#2b4466"/>
+    <text x="928" y="350" fill="#3fb6e8" font-size="15" font-weight="700">5</text>
+    <text x="948" y="350" fill="#eef0ec" font-size="17" font-weight="700">Pruebas solas</text>
+    <text x="928" y="376">GitHub Actions corre</text>
+    <text x="928" y="398">currículo, frases y la app</text>
+    <text x="928" y="418">en Chrome</text>
+
+    <rect x="620" y="320" width="250" height="118" rx="12" fill="#102036" stroke="#3fb6e8"/>
+    <text x="638" y="350" fill="#3fb6e8" font-size="15" font-weight="700">6</text>
+    <text x="658" y="350" fill="#eef0ec" font-size="17" font-weight="700">Revisión</text>
+    <text x="638" y="376">la revisamos en Globalaize:</text>
+    <text x="638" y="398">reglas de diseño, celu y</text>
+    <text x="638" y="418">notebook, progreso intacto</text>
+
+    <rect x="330" y="320" width="250" height="118" rx="12" fill="#102036" stroke="#2b4466"/>
+    <text x="348" y="350" fill="#3fb6e8" font-size="15" font-weight="700">7</text>
+    <text x="368" y="350" fill="#eef0ec" font-size="17" font-weight="700">Merge a main</text>
+    <text x="348" y="376">se acepta y entra al</text>
+    <text x="348" y="398">repositorio principal</text>
+
+    <rect x="40" y="320" width="250" height="118" rx="12" fill="#102036" stroke="#3fb6e8"/>
+    <text x="58" y="350" fill="#3fb6e8" font-size="15" font-weight="700">8</text>
+    <text x="78" y="350" fill="#eef0ec" font-size="17" font-weight="700">Publicado</text>
+    <text x="58" y="376">GitHub Pages actualiza la</text>
+    <text x="58" y="398">página sola, en un par</text>
+    <text x="58" y="418">de minutos</text>
+  </g>
+
+  <g stroke="#3fb6e8" stroke-width="2" fill="none">
+    <path d="M290 197H326" marker-end="url(#a)"/>
+    <path d="M580 197H616" marker-end="url(#a)"/>
+    <path d="M870 197H906" marker-end="url(#a)"/>
+    <path d="M1035 256V316" marker-end="url(#a)"/>
+    <path d="M910 379H874" marker-end="url(#a)"/>
+    <path d="M620 379H584" marker-end="url(#a)"/>
+    <path d="M330 379H294" marker-end="url(#a)"/>
+  </g>
+  <!-- ida y vuelta: si la revisión pide cambios, se suman commits a la misma rama -->
+  <path d="M745 320V262" stroke="#f0a35e" stroke-width="2" stroke-dasharray="6 5" fill="none" marker-end="url(#b)"/>
+  <text x="756" y="296" fill="#f0a35e" font-size="13">pide cambios: más commits</text>
+  <text x="756" y="312" fill="#f0a35e" font-size="13">en la misma rama</text>
+
+  <rect x="40" y="476" width="1120" height="96" rx="12" fill="#102036" stroke="#2b4466"/>
+  <text x="60" y="506" fill="#7cc8ee" font-size="14" font-weight="700" letter-spacing="1.5">SIN PROGRAMAR TAMBIÉN SE SUMA</text>
+  <g font-size="14" fill="#c9d4e2">
+    <text x="60" y="532">«Reportar un error» desde la app (arma el mail) · abrir un issue con las plantillas · proponer ideas mirando el ROADMAP</text>
+    <text x="60" y="554">traducir, escribir oraciones de ejemplo o sumar frases: son archivos de texto en build/, con el mismo camino de arriba</text>
+  </g>
+</svg>
