@@ -1113,6 +1113,7 @@ function loginControls(auth, msg, extra) {
     } }, field(auth.google ? 'O con tu mail' : 'Con tu mail', mail), codeField, h('div', { class: 'inline' }, send));
     out.push(form);
   }
+  out.push(h('p', { class: 'small muted' }, 'Al entrar aceptás la ', h('a', { href: 'privacidad.html', text: 'política de privacidad y las condiciones' }), '.'));
   return out;
 }
 

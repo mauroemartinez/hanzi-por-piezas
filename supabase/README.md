@@ -55,6 +55,13 @@ Supabase los usa.
    - App name: `Hanzi por piezas`. User support email: el tuyo de la app.
    - Audience: **External**.
    - Contact information: tu mail. Aceptá y **Create**.
+   - En **Branding** (Desarrollo de la marca): **no subas logo** (si lo subís, Google
+     pide verificar la app). Página principal:
+     `https://mauroemartinez.github.io/hanzi-por-piezas/`. Política de privacidad:
+     `https://mauroemartinez.github.io/hanzi-por-piezas/privacidad.html`. Condiciones:
+     `https://mauroemartinez.github.io/hanzi-por-piezas/privacidad.html#condiciones`.
+     Dominios autorizados: `mauroemartinez.github.io` y el de tu proyecto
+     (`xxxxxxxx.supabase.co`).
 4. **Clients** → **Create client** → Application type **Web application** →
    nombre `Hanzi web`:
    - **Authorized JavaScript origins**: `https://mauroemartinez.github.io`
