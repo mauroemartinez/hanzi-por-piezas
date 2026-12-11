@@ -903,6 +903,13 @@ async function cuenta() {
     };
   ` });
   await p.storage(`localStorage.clear(); localStorage.setItem('hp1.cards', JSON.stringify({'看':[5,5,Date.now()+${DAY},Date.now(),2,0]}))`);
+  await p.goto(BASE + '#hoy');
+  await p.waitFor(`document.querySelector('.invite')`);
+  ok(await p.eval(`/Guardá tu progreso/.test(document.querySelector('.invite').textContent) &&
+    /1 ficha aprendida solo en este navegador/.test(document.querySelector('.invite').textContent) && !!document.querySelector('.invite .btn-primary')`),
+    'Hoy invita a entrar a quien ya estudió sin cuenta');
+  await p.clickText('Ahora no');
+  ok(await p.eval(`!document.querySelector('.invite') && Number(localStorage.getItem('hp1.invite')) > 0`), '«Ahora no» esconde la invitación');
   await p.goto(BASE + '#ajustes');
   await p.waitFor(`document.querySelector('.account h3')`);
   ok(await p.eval(`document.querySelector('.account').textContent.includes('Entrar con Google') && !!document.querySelector('.account input[type=email]') && window.__calls.length === 0`),
@@ -921,6 +928,8 @@ async function cuenta() {
   ok(await until(() => p.eval(`!!HP.cards()['好'] && !!HP.cards()['看'] && Object.values(window.__db).some(d => d.i && d.i['看']) && !!window.__db.meta`), true),
     'al entrar baja lo de la cuenta y sube lo que había en este navegador');
   ok(await until(() => p.eval(`/sincronizado/.test(document.querySelector('[data-sync]').textContent)`), true), 'avisa que el progreso quedó sincronizado');
+  ok(await until(() => p.eval(`(document.querySelector('.notice')?.textContent || '').includes('Listo: lo de este navegador ya está en tu cuenta (2 fichas aprendidas)')`), true),
+    'la primera vez avisa que lo del navegador se subió a la cuenta');
   ok(await p.eval(`window.__calls.filter(c => c.path.startsWith('/rest/')).every(c => c.token === 'Bearer cuenta')`), 'cada lectura y escritura va con la sesión de la cuenta');
   await p.clickText('Cerrar sesión');
   await p.waitFor(`document.querySelector('.account').textContent.includes('Entrar con Google')`);
@@ -952,6 +961,12 @@ async function cuenta() {
   ok(await g.eval(`location.search === '' && location.hash === '#ajustes' && !localStorage.getItem('hp1.pkce.${SB}')`),
     'al volver de Google entra, limpia la dirección y vuelve a Ajustes');
   ok(await g.eval(`!document.querySelector('.account input[type=email]')`), 'sin correo configurado no ofrece entrar por mail');
+  ok(await until(() => g.eval(`/tu cuenta está creada/.test(document.querySelector('.notice')?.textContent || '')`), true), 'a quien empieza le confirma que la cuenta quedó creada');
+  await g.storage(`localStorage.clear()`);
+  await g.goto(BASE + '#hoy');
+  await g.waitFor(`document.querySelector('.invite')`);
+  ok(await g.eval(`/Creá tu cuenta/.test(document.querySelector('.invite').textContent) && /Seguir sin cuenta/.test(document.querySelector('.invite').textContent)`),
+    'a quien empieza, Hoy le ofrece crear la cuenta');
   consoleErrors.push(...g.logs);
   await g.close();
 }

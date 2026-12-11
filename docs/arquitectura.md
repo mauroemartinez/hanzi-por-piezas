@@ -118,7 +118,7 @@ escribe un carácter.
 
 **Claves de `localStorage`**: `hp1.cards` y `hp1.meta` son el progreso (lo que
 entra en una copia). `hp1.voice` (voz elegida), `hp1.games` (mejor partida de cada
-juego) y `hp1.community.<url>` (sesión anónima del ranking), `hp1.account.<url>` (sesión de la cuenta) son de cada dispositivo y no
+juego) y `hp1.community.<url>` (sesión anónima del ranking), `hp1.account.<url>` (sesión de la cuenta), `hp1.invite` (cuándo se escondió la invitación de Hoy), `hp1.accountSeen` (última cuenta que entró, para avisar una sola vez) son de cada dispositivo y no
 viajan en la copia.
 
 ## Qué se guarda y qué se calcula
@@ -171,7 +171,9 @@ Son cuatro mecanismos separados:
    sincronización que el punto 2: `supabaseCol` traduce `get`, `set`,
    `update` y `delete` a la tabla `progress` (una fila por documento).
    `initAccount` la conecta al arrancar y `accountChanged` la conecta o la
-   suelta cuando se entra, se sale o se cambia de cuenta en otra pestaña. En el
+   suelta cuando se entra, se sale o se cambia de cuenta en otra pestaña.
+   `accountInvite` es la invitación de Hoy y `loginControls`, los botones de
+   entrar que comparte con Ajustes. En el
    servidor, `hanzi_save_doc` también deja ganar la ficha más nueva. Dentro de un
    iframe (la versión Artifact) no hay cuenta: ahí manda el punto 2.
 4. **Ranking** (`community.js`). Opcional. Solo publica un alias, la XP y la

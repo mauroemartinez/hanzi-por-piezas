@@ -47,7 +47,8 @@ Autor: [github.com/mauroemartinez](https://github.com/mauroemartinez)
 - **Perfil**: XP, fichas, medallas y un calendario de racha con 火 (estudiaste) y
   冰 (día de descanso), y un ranking opcional por XP.
 - **Cuenta**: entrando con Google (o con un código por mail), el progreso se
-  guarda en la nube y se sigue en cualquier dispositivo. Sin cuenta, todo queda
+  guarda en la nube y se sigue en cualquier dispositivo. Si ya estudiaste en ese
+  navegador, al entrar se sube solo. Sin cuenta, todo queda
   en el navegador.
 - **Gramática y sonidos** (desde Lista o Reglas): ejemplos simples y más
   avanzados con usos, pinyin y traducción. Podés comparar grabaciones de sílabas

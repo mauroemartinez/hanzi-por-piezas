@@ -31,7 +31,8 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 - [x] **Guardar partidas en la nube**: entrar con Google o con un código por mail
       (Ajustes → «Guardar tu progreso») y el progreso se sincroniza entre
       dispositivos, con «gana la ficha más nueva» en la app y en el servidor.
-      Código, SQL y pruebas listos; paso a paso en [supabase/README.md](supabase/README.md).
+      Hoy invita a registrarse a quien empieza y a subir lo del navegador a quien
+      ya estudió: entrar alcanza, la subida es automática. Código, SQL y pruebas listos; paso a paso en [supabase/README.md](supabase/README.md).
 - [ ] **Crear el proyecto de Supabase** y completar `app/community-config.js`;
       probar `schema.sql` contra la base real y el login con dos dispositivos.
       Ojo: el plan gratis pausa el proyecto si no se usa.

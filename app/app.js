@@ -992,9 +992,26 @@ function accountChanged() {
   if (user && !sync.col) {
     sync.col = supabaseCol(auth.progress);
     sync.uid = user.id;
-    pull();
+    const hadLocal = Object.keys(cards).length > 0;
+    pull().then(() => {
+      // La primera vez que esta cuenta entra en este navegador, se cuenta qué pasó con lo de acá.
+      if (sync.state !== 'ok' || lsGet(LS_SEEN) === user.id) return;
+      lsSet(LS_SEEN, user.id);
+      const n = stats().learned;
+      notice(hadLocal ? 'Listo: lo de este navegador ya está en tu cuenta (' + fmt(n) + plural(n, ' ficha aprendida', ' fichas aprendidas') + ').'
+        : 'Listo: tu cuenta está creada. Lo que estudies se guarda solo.');
+    });
   }
   document.querySelectorAll('[data-account]').forEach(el => el.replaceWith(accountBox()));
+  document.querySelectorAll('[data-invite]').forEach(el => el.replaceWith(accountInvite()));
+}
+const LS_SEEN = 'hp1.accountSeen';
+const LS_INVITE = 'hp1.invite';
+const INVITE_PAUSE = 14 * 86400000;   // «Ahora no» la esconde dos semanas
+function notice(text) {
+  const el = h('div', { class: 'notice', role: 'status', text });
+  document.body.append(el);
+  setTimeout(() => el.remove(), 7000);
 }
 async function initAccount() {
   const auth = window.HP_AUTH;
@@ -1018,7 +1035,6 @@ function accountBox() {
   const box = h('div', { class: 'account', 'data-account': '1' });
   if (!auth) return box;
   const msg = h('p', { class: 'small', role: 'status', text: auth.error() });
-  const field = (label, control) => h('label', { class: 'field' }, label, control);
   const busy = (b, on) => { b.disabled = on; };
   const user = auth.user();
   if (user) {
@@ -1037,14 +1053,40 @@ function accountBox() {
     return box;
   }
   box.append(h('h3', { text: 'Guardar en la nube' }),
-    h('p', { text: 'Entrá con tu cuenta para seguir en cualquier dispositivo. Lo que ya estudiaste en este navegador se suma a tu cuenta.' }));
+    h('p', { text: 'Entrá con tu cuenta para seguir en cualquier dispositivo. Lo que ya estudiaste en este navegador se suma a tu cuenta.' }),
+    ...loginControls(auth, msg), msg);
+  return box;
+}
+// Invitación en Hoy para quien todavía no entró: a quien empieza, crear la cuenta; a quien ya
+// estudió, subir lo de este navegador.
+function accountInvite() {
+  const auth = window.HP_AUTH;
+  const box = h('div', { 'data-invite': '1', hidden: true });
+  if (!auth || auth.user() || sync.col || Date.now() - (lsGet(LS_INVITE) || 0) < INVITE_PAUSE) return box;
+  const learned = stats().learned;
+  const msg = h('p', { class: 'small', role: 'status', text: auth.error() });
+  const skip = h('button', { type: 'button', class: 'btn btn-quiet', text: learned ? 'Ahora no' : 'Seguir sin cuenta',
+    onclick: () => { lsSet(LS_INVITE, Date.now()); box.replaceWith(accountInvite()); } });
+  box.hidden = false;
+  box.className = 'card invite';
+  box.append(h('h2', { text: learned ? 'Guardá tu progreso' : 'Creá tu cuenta' }),
+    h('p', { text: learned
+      ? 'Tenés ' + fmt(learned) + plural(learned, ' ficha aprendida', ' fichas aprendidas') + ' solo en este navegador. Entrá y se suben solas a tu cuenta: después seguís en cualquier dispositivo.'
+      : 'Con una cuenta, lo que estudies se guarda solo y lo seguís en el celu o en la compu. Es gratis y lleva un toque.' }),
+    ...loginControls(auth, msg, skip), msg);
+  return box;
+}
+function loginControls(auth, msg, extra) {
+  const field = (label, control) => h('label', { class: 'field' }, label, control);
+  const busy = (b, on) => { b.disabled = on; };
+  const out = [];
   if (auth.google) {
     const g = h('button', { type: 'button', class: 'btn btn-primary', text: 'Entrar con Google', onclick: async () => {
       busy(g, true); msg.textContent = 'Abriendo Google…';
       try { await savePending(); await auth.google(); } catch (e) { busy(g, false); msg.textContent = 'No se pudo abrir Google. Probá de nuevo.'; }
     } });
-    box.append(h('div', { class: 'inline' }, g));
-  }
+    out.push(h('div', { class: 'inline' }, g, extra));
+  } else if (extra) out.push(h('div', { class: 'inline' }, extra));
   if (auth.email) {
     const mail = h('input', { type: 'email', required: true, autocomplete: 'email', placeholder: 'tu@mail.com' });
     const code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 10, pattern: '[0-9]{6,10}' });
@@ -1068,11 +1110,10 @@ function accountBox() {
       } catch (err) {
         msg.textContent = codeField.hidden ? 'No se pudo mandar el código. Revisá el mail o probá en un rato.' : 'El código no es válido o venció. Revisalo o pedí otro.';
       } finally { send.disabled = false; }
-    } }, field('O con tu mail', mail), codeField, h('div', { class: 'inline' }, send));
-    box.append(form);
+    } }, field(auth.google ? 'O con tu mail' : 'Con tu mail', mail), codeField, h('div', { class: 'inline' }, send));
+    out.push(form);
   }
-  box.append(msg);
-  return box;
+  return out;
 }
 
 // ============ estado de la sesión ============
@@ -1906,7 +1947,7 @@ function viewHoy() {
     h('p', { class: 'foot-note', text: 'Cada etapa incluye las palabras de ese nivel y las piezas y caracteres que hacen falta para escribirlas.' }));
 
   const note = h('p', { class: 'foot-note', 'data-sync': '1', text: SYNC_TEXT[sync.state] });
-  return [st.learned ? playerCard(g) : HERO,
+  return [accountInvite(), st.learned ? playerCard(g) : HERO,
     h('div', { class: 'dash' }, h('div', { class: 'dash-main' }, h('div', { class: 'actions' }, review, learn), st.learned ? gamesCard(st.learned) : null, st.learned ? medals : null, st.learned ? fraseDelDia() : null), path),
     note];
 }

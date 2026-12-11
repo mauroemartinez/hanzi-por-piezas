@@ -130,6 +130,11 @@ y con un límite de pocos por hora.
   combina con lo del navegador (de cada ficha gana la editada más tarde) y sube lo
   que falte. La función `hanzi_save_doc` aplica la misma regla en el servidor,
   así un dispositivo atrasado no pisa a otro.
+- **Invitación en Hoy**: a quien no entró, Hoy le ofrece crear la cuenta (si
+  empieza) o subir lo que ya estudió en ese navegador (si ya tiene fichas). Con
+  un toque en «Entrar con Google» se registra y lo de ese navegador se sube solo;
+  la primera vez un aviso confirma cuántas fichas quedaron en la cuenta. «Ahora
+  no» o «Seguir sin cuenta» la esconden dos semanas.
 - **Cerrar sesión** deja de sincronizar; lo estudiado queda en ese navegador.
   **Borrar mis datos de la nube** borra el progreso y el puntaje del ranking, y
   cierra la sesión.
