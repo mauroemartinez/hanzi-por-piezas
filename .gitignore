@@ -8,3 +8,6 @@ __pycache__/
 # Claves locales: nunca al repositorio
 .env
 .env.*
+
+# Instrucciones locales para asistentes (Codex, Claude): no van al repositorio
+AGENTS.md
