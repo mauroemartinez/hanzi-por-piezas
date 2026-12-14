@@ -44,6 +44,9 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 
 ## Ideas
 
+- **Tarjetas de Frases parejas**: en Frases y refranes, que todas las tarjetas de una
+  fila tengan el mismo alto.
+
 - **Contenido +18 (insultos y vocabulario adulto)**: una sección aparte que se desbloquea
   solo con cuenta. Ojo: entrar con Google no prueba la edad (Google no comparte una edad
   verificada; la fecha de nacimiento es un permiso extra, la declara la persona y obliga a
