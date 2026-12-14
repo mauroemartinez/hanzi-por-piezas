@@ -1124,6 +1124,40 @@ function accountBox() {
 }
 // Invitación en Hoy para quien todavía no entró: a quien empieza, crear la cuenta; a quien ya
 // estudió, subir lo de este navegador.
+// Desde el navegador del celular, Hoy sugiere instalarla como app. En Android el botón abre
+// el diálogo del sistema; en iPhone se explica cómo. «Ahora no» la esconde un mes.
+const LS_INSTALL = 'hp1.installTip';
+const INSTALL_GUIDE = 'https://github.com/mauroemartinez/hanzi-por-piezas/blob/main/docs/instalar.md';
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installEvt = e;
+  document.querySelectorAll('[data-install]').forEach(el => el.replaceWith(installTip()));
+});
+window.addEventListener('appinstalled', () => { installEvt = null; document.querySelectorAll('[data-install]').forEach(el => el.replaceWith(installTip())); });
+const isPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function installTip() {
+  const box = h('div', { 'data-install': '1', hidden: true });
+  if (!isPhone() || isInstalled() || Date.now() - (lsGet(LS_INSTALL) || 0) < 30 * DAY) return box;
+  const ios = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+  const later = h('button', { type: 'button', class: 'btn btn-quiet', text: 'Ahora no',
+    onclick: () => { lsSet(LS_INSTALL, Date.now()); box.replaceWith(installTip()); } });
+  const install = installEvt ? h('button', { type: 'button', class: 'btn btn-primary', text: 'Instalar', onclick: async () => {
+    const e = installEvt;
+    installEvt = null;
+    try { await e.prompt(); await e.userChoice; } catch (err) { /* el navegador no lo permitió */ }
+    box.replaceWith(installTip());
+  } }) : null;
+  box.hidden = false;
+  box.className = 'card invite';
+  box.append(...[h('h2', { text: 'Instalala como app' }),
+    h('p', { text: 'Abre en su propia ventana, con su ícono, y funciona sin conexión. Sin tiendas ni descargas pesadas.' }),
+    ios && !install ? h('p', { class: 'small', text: 'En Safari: tocá Compartir (el cuadrado con la flecha) y después «Agregar a inicio».' })
+      : !install ? h('p', { class: 'small', text: 'En el menú del navegador (⋮), elegí «Instalar app» o «Agregar a la pantalla principal».' }) : null,
+    h('div', { class: 'inline' }, install, h('a', { class: 'btn btn-chip', href: INSTALL_GUIDE, target: '_blank', rel: 'noopener', text: 'Cómo instalarla' }), later)].filter(Boolean));
+  return box;
+}
 function accountInvite() {
   const auth = window.HP_AUTH;
   const box = h('div', { 'data-invite': '1', hidden: true });
@@ -2085,7 +2119,8 @@ function viewHoy() {
     h('p', { class: 'foot-note', text: 'Cada etapa incluye las palabras de ese nivel y las piezas y caracteres que hacen falta para escribirlas.' }));
 
   const note = h('p', { class: 'foot-note', 'data-sync': '1', text: SYNC_TEXT[sync.state] });
-  return [accountInvite(), st.learned ? playerCard(g) : HERO,
+  const invite = accountInvite();
+  return [invite, invite.hidden ? installTip() : null, st.learned ? playerCard(g) : HERO,
     h('div', { class: 'dash' }, h('div', { class: 'dash-main' }, h('div', { class: 'actions' }, review, learn), st.learned ? fraseDelDia() : null, st.learned ? gamesCard(st.learned) : null, st.learned ? medals : null), path),
     note];
 }

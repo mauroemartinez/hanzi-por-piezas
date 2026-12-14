@@ -44,6 +44,9 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 
 ## Ideas
 
+- **Juego de a tres**: como Parejas, pero cada grupo une tres fichas (pronunciación,
+  carácter y significado) y hay que tocar las tres para formarlo.
+
 - **Cómo se pronuncia cada sonido**: una guía de cada inicial (consonante), cada final y
   los cuatro tonos, con audio y comparaciones, para aprender a pronunciar desde cero.
 - **Mucha más gramática**: ampliar Gramática y sonidos con muchos más temas y ejemplos.
@@ -79,6 +82,7 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 
 ## Hecho
 
+- Desde el navegador del celular, Hoy sugiere instalarla como app (botón «Instalar» en Android, pasos en iPhone) con la guía [docs/instalar.md](docs/instalar.md).
 - Barra de avance que sigue desde donde estaba al pasar de ficha (repaso, aprender y juegos).
 - Ayuda al escribir de memoria: «Ver próximo trazo» (tecla H) muestra un instante el trazo que toca; cuenta como un error en la nota sugerida. El carácter ya no aparece mientras carga.
 - Tabla de pinyin con todas las sílabas (inicial × final) y sus cuatro tonos grabados.

@@ -281,6 +281,7 @@ las reglas del código y cómo aportar contenido están en
 | [Tecnologías y por qué](#tecnologías-y-por-qué) | Qué usa la app y por qué cada cosa |
 | [docs/arquitectura.md](docs/arquitectura.md) | Mapa del código, qué se guarda y recetas para cambios comunes |
 | [docs/guia-de-traduccion.md](docs/guia-de-traduccion.md) | Criterios para traducir al español |
+| [docs/instalar.md](docs/instalar.md) | Cómo instalarla como app en Android, iPhone y la compu |
 | [docs/voces.md](docs/voces.md) | Cómo sumar voces de mandarín en Windows, Mac, iPhone, Android y Linux |
 | [supabase/README.md](supabase/README.md) | Paso a paso del proyecto de Supabase: cuentas, progreso en la nube y ranking |
 
