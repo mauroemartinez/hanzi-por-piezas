@@ -179,6 +179,13 @@ button.cell:hover { border-color: var(--accent); }
 .btn-chip:hover { border-color: var(--accent); }
 .btn-chip[aria-pressed="true"] { transform: translateY(var(--lift)); box-shadow: 0 0 0 var(--edge); }
 .btn-danger { --edge: oklch(45% 0.13 30); border-color: var(--again); color: var(--again); background: transparent; }
+.hint-btn { white-space: nowrap; }
+.btn-danger-solid { --edge: oklch(45% 0.13 30); border-color: var(--again); background: var(--again); color: var(--bg); }
+/* aviso antes de algo que no se puede deshacer */
+.danger-ask { display: grid; gap: 10px; padding: 14px 16px; border: 1.5px solid var(--again); border-radius: var(--r); background: color-mix(in oklch, var(--again) 12%, var(--surface)); }
+.danger-ask p { margin: 0; }
+.danger-ask .danger-title { color: var(--again); font-weight: 700; }
+.linkish { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .btn[disabled], .btn[disabled]:active { opacity: .5; cursor: default; transform: none; box-shadow: 0 var(--lift) 0 var(--edge); }
 .ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ico-fill { fill: currentColor; stroke: none; }
@@ -271,13 +278,13 @@ button.cell:hover { border-color: var(--accent); }
 .session-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .session-top { display: flex; flex-direction: column; gap: 8px; }
 .session-top .step { margin-left: auto; text-align: right; min-width: 0; white-space: normal; }
-.session-top .bar { height: 5px; }
+.session-top .bar, .study-top .bar { height: 5px; }
+.study-top { display: flex; flex-direction: column; gap: 6px; }
 .undo { min-width: 40px; min-height: 40px; padding: 8px; }
 .undo-label { display: inline; }
 .step { color: var(--ink-2); font-size: .78rem; white-space: nowrap; }
 @media (max-width: 480px) {
   .session-head { gap: 6px; }
-  .session-head .dots { display: none; }
   .session-head > .btn-quiet:first-child { padding-inline: 4px; }
   .session-top .session-head { display: grid; grid-template-columns: auto 1fr auto auto; gap: 4px 8px; }
   .session-top .step { grid-row: 2; grid-column: 1 / -1; margin: 0; text-align: center; }
@@ -285,9 +292,6 @@ button.cell:hover { border-color: var(--accent); }
   .session-top .combo { grid-column: 3; }
   .session-top .undo { grid-column: 4; }
 }
-.dots { display: flex; gap: 5px; }
-.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
-.dots i.on { background: var(--accent); }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 22px; display: grid; gap: 18px 32px; grid-template-columns: minmax(0, 1fr); box-shadow: var(--shadow); }
 @media (min-width: 720px) {
   .panel.split { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
@@ -393,6 +397,7 @@ main > .session-foot, main > .grades { position: sticky; bottom: 0; z-index: 5; 
 
 /* ---------- Ajustes ---------- */
 .settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.settings-col { display: contents; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; display: flex; flex-direction: column; gap: 12px; }
 .card p { color: var(--ink-2); font-size: .93rem; max-width: 65ch; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: .98rem; cursor: pointer; }
@@ -468,8 +473,26 @@ main > .session-foot, main > .grades { position: sticky; bottom: 0; z-index: 5; 
 .ranking th:last-child, .ranking td:last-child { text-align: right; }
 .ranking td:nth-child(2) { padding-inline: 10px; overflow-wrap: anywhere; }
 .grammar { display: grid; gap: 12px; }
+.grammar > * { min-width: 0; }
 .grammar summary { cursor: pointer; font-weight: 600; }
 .grammar details > p, .grammar details > div { margin-top: 10px; }
+/* tabla de pinyin */
+.py-now { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.py-big { font-size: 2rem; font-weight: 600; min-width: 3.5ch; color: var(--accent); }
+.py-now > .inline { flex: 1 1 260px; flex-wrap: nowrap; gap: 8px; }
+.py-tone { flex: 1 1 0; flex-direction: column; gap: 0; min-width: 0; padding: 6px 4px; }
+.py-tone b { font-size: 1.15rem; }
+.py-tone span { font-size: .72rem; color: var(--ink-2); font-weight: 500; }
+.py-wrap { overflow: auto; max-height: min(70vh, 640px); border: 1px solid var(--line); border-radius: 8px; overscroll-behavior: contain; }
+.py-chart { border-collapse: separate; border-spacing: 0; font-size: .82rem; }
+.py-chart th, .py-chart td { padding: 0; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); text-align: center; }
+.py-chart thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); padding: 6px 4px; font-weight: 600; color: var(--accent); min-width: 44px; }
+.py-chart tbody th { position: sticky; left: 0; z-index: 1; background: var(--surface-2); padding: 0 8px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.py-chart thead th.py-corner { left: 0; z-index: 3; font-size: .62rem; color: var(--ink-2); font-weight: 500; white-space: nowrap; }
+.py-chart tbody + tbody tr:first-child > * { border-top: 2px solid var(--grid-strong); }
+.py-cell { display: block; width: 100%; min-width: 44px; min-height: 34px; padding: 4px 3px; border: 0; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.py-cell:hover { background: var(--accent-soft); }
+.py-cell.on { background: var(--accent); color: var(--bg); font-weight: 700; }
 .example-list { display: grid; gap: 8px; }
 .example-line { display: grid; gap: 2px; padding: 10px 12px; border-radius: 6px; background: var(--surface-2); }
 .example-line .zh { font-size: 1.3rem; }
@@ -640,8 +663,14 @@ body[data-view="estudio"] main > .panel.game { align-content: center; }
   .filters .search { grid-column: auto; }
   .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings { display: block; columns: 2; column-gap: 16px; }
-  .settings .card { break-inside: avoid; margin-bottom: 16px; }
-  .settings .card:last-child { column-span: all; margin-bottom: 0; }
+  /* inline-block: en columnas, el margen de abajo de cada tarjeta se respeta siempre */
+  .settings .card { break-inside: avoid; margin-bottom: 16px; display: inline-flex; width: 100%; }
+  .settings .card:last-child { column-span: all; margin-bottom: 0; display: flex; }   /* a lo ancho: column-span solo vale en bloques */
+  .settings-cols { display: grid; columns: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+  .settings-cols > .card { grid-column: 1 / -1; }
+  .settings-cols .card { margin-bottom: 0; }
+  .settings-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .settings-col > .card:last-child { flex: 1; }
 }
 
 /* ---------- celu: barra de pestañas abajo, como una app ---------- */
@@ -739,6 +768,8 @@ body[data-view="estudio"] main > .panel.game { align-content: center; }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes ring-fill { from { stroke-dashoffset: 163.4; } }
 @keyframes bar-grow { from { transform: scaleX(0); } to { transform: none; } }
+/* la barra de una sesión ya estaba en pantalla: no vuelve a crecer desde cero, solo se corre el relleno */
+.bar-fill.kept { animation: none; }
 @keyframes flicker { 0%, 100% { transform: scale(1) rotate(-2deg); } 50% { transform: scale(1.1) rotate(3deg); } }
 
 /* ---------- mascota: 小饺, el dumpling ---------- */

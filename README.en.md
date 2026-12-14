@@ -65,7 +65,7 @@ Author: [github.com/mauroemartinez](https://github.com/mauroemartinez)
   top, pinyin below, and the translation in Spanish or English.
 - **Offline and installable**: the site keeps a copy on the device and can be
   installed from the browser. In Settings you can download every stroke file and
-  choose the voice and speed of the pronunciation.
+  choose the voice and speed of the pronunciation ([how to add Mandarin voices](docs/voces.md), in Spanish).
 - **Profile**: XP, cards, medals, a streak calendar with 火 (you studied) and 冰
   (rest day), and an optional XP leaderboard.
 - **Account**: sign in with Google (or with an email code) and your progress is
@@ -229,7 +229,7 @@ it is updated here with its reason.
 | ✍️ [Hanzi Writer](https://hanziwriter.org/) | Animating and practicing strokes | The reference for Chinese strokes on the web, MIT and lightweight. Bundled in `app/vendor/` so it works offline. |
 | 🧠 FSRS-4.5 | Deciding when to review each card | The most accurate open spaced-repetition algorithm today. A few lines in `app.js`, no library. |
 | 🔊 Web Speech API | Pronouncing words and sentences | Comes with the browser and the system's Mandarin voices; no servers, no cost. |
-| 🎙️ <img src="https://cdn.simpleicons.org/jsdelivr" width="16" height="16" alt=""> [audio-cmn](https://github.com/hugolpz/audio-cmn) recordings | Hearing each syllable in its four tones | Real human voices to compare tones, freely licensed, served from jsDelivr. |
+| 🎙️ <img src="https://cdn.simpleicons.org/jsdelivr" width="16" height="16" alt=""> [audio-cmn](https://github.com/hugolpz/audio-cmn) recordings | Hearing each syllable in its four tones (pinyin chart) and, with the "Grabada" voice, 7,446 words and characters | Real human voices, freely licensed, served from jsDelivr. Without a recording or internet, the device voice speaks. |
 | <img src="https://cdn.simpleicons.org/googlefonts" width="16" height="16" alt=""> IBM Plex Sans and Mono, Barlow Condensed | Typefaces | The Globalaize brand fonts; open and readable on small screens. |
 
 **Accounts and cloud**
@@ -260,6 +260,7 @@ it is updated here with its reason.
 | Strokes (`graphics.txt`) | Make Me a Hanzi, from the Arphic fonts | Arphic Public License |
 | Stroke animation and practice | [Hanzi Writer](https://hanziwriter.org/) | MIT |
 | Recordings per syllable and tone | [audio-cmn](https://github.com/hugolpz/audio-cmn), Chen Wang, Hugo Lopez and Nicolas Vion | CC BY-SA |
+| Word recordings ("Grabada" voice) | [audio-cmn](https://github.com/hugolpz/audio-cmn), Yue Tan, Nicolas Vion and Hugo Lopez | CC BY-SA |
 | Spaced repetition | [FSRS-4.5](https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm) | — |
 
 Full license texts are in [`LICENSES/`](LICENSES/).

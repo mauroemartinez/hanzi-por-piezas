@@ -348,6 +348,7 @@ function makeStage(it, opts = {}) {
     return g >= 0 && g < leaves.length ? pieceVar(g) : 'var(--ink)';
   }
   function paint(idx) {
+    if (opts.blank) { cells[idx].replaceChildren(); return; }
     if (data[idx]) {
       const glyph = glyphSvg(data[idx], i => colorFor(idx, i));
       if (cells[idx].tagName !== 'BUTTON') {
@@ -371,6 +372,8 @@ function makeStage(it, opts = {}) {
       strokeColor: tok('--ink'), outlineColor: tok('--outline'),
       drawingColor: tok('--accent'), highlightColor: tok('--accent'),
       strokeAnimationSpeed: 1.1, delayBetweenStrokes: 160, drawingWidth: 6,
+      // Una pista dibuja el trazo con su dirección en algo más de medio segundo y después se borra.
+      strokeHighlightSpeed: 0.5,
       charDataLoader: (ch, done) => { strokesFor(ch).then(d => { if (d) done({ strokes: d.s, medians: d.m }); }); },
     }, extra);
   }
@@ -404,25 +407,39 @@ function makeStage(it, opts = {}) {
     mode = 'quiz';
     const { box, size } = mount();
     let mistakes = 0;
+    next = 0;
+    hints = 0;
     const w = (writer = window.HanziWriter.create(box, chars[0], hwOptions(size, {
       showCharacter: false, showOutline: outline, showHintAfterMisses: 3, highlightOnComplete: true,
     })));
     w.quiz({
       onMistake: () => { mistakes++; },
-      onComplete: s => { if (writer === w) onDone(s && typeof s.totalMistakes === 'number' ? s.totalMistakes : mistakes); },
+      onCorrectStroke: d => { if (d && Number.isInteger(d.strokeNum)) next = d.strokeNum + 1; },
+      onComplete: s => { if (writer === w) onDone(s && typeof s.totalMistakes === 'number' ? s.totalMistakes : mistakes, hints); },
     });
     return true;
   }
+  // Ayuda: muestra un instante el trazo que toca, con su dirección. No lo cuenta como hecho:
+  // después hay que escribirlo igual. Se puede pedir en cualquier momento de la práctica.
+  let next = 0;
+  let hints = 0;
+  function hint() {
+    if (mode !== 'quiz' || !writer || typeof writer.highlightStroke !== 'function') return false;
+    hints++;
+    writer.highlightStroke(next);
+    return true;
+  }
   function practice(outline) {
-    const ok = quiz(outline, n => {
+    const ok = quiz(outline, (n, helped) => {
       note.replaceChildren(
-        h('span', { text: n ? n + plural(n, ' error', ' errores') : 'Sin errores' }),
+        h('span', { text: (n ? n + plural(n, ' error', ' errores') : 'Sin errores') + (helped ? ' · ' + helped + plural(helped, ' ayuda', ' ayudas') : '') }),
         h('button', { class: 'btn btn-chip', type: 'button', onclick: () => practice(false), text: 'Otra vez, sin guía' }),
         h('button', { class: 'btn btn-chip', type: 'button', onclick: reset, text: 'Listo' }));
     });
     if (!ok) return;
     note.replaceChildren(
       h('span', { text: outline ? 'Dibujá cada trazo sobre la guía.' : 'Dibujá el carácter de memoria.' }),
+      hintButton(hint, 'btn-chip'),
       h('button', { class: 'btn btn-chip', type: 'button', onclick: reset, text: 'Salir' }));
   }
 
@@ -433,14 +450,22 @@ function makeStage(it, opts = {}) {
     if (mode === 'static') paint(idx);
     if (single && opts.onData) opts.onData(d);
   })));
-  return { el, note, row, loaded, animate, practice, quiz, reset, stop, ready };
+  return { el, note, row, loaded, animate, practice, quiz, hint, reset, stop, ready };
+}
+function hintButton(run, cls = 'btn-ghost') {
+  return h('button', { class: 'btn ' + cls + ' hint-btn', type: 'button', title: 'Muestra un instante el trazo que sigue; después lo escribís vos' + (cls === 'btn-chip' ? '' : ' (tecla H)'), onclick: run },
+    'Ver próximo trazo', cls === 'btn-chip' ? null : keyHint('H'));
 }
 
 // ============ audio ============
 const audio = { voice: null, tts: null, rate: 0.85, onVoices: null };
 function refreshAudioFlag() {
-  document.documentElement.classList.toggle('can-speak', !!(audio.voice || audio.tts));
+  document.documentElement.classList.toggle('can-speak', !!(audio.voice || audio.tts || (audio.human && recorded.size)));
 }
+// Voz grabada: palabras y caracteres dichos por una persona (Yue Tan, audio-cmn). Las que no
+// tienen grabación, y las oraciones, usan la voz del dispositivo.
+const HUMAN_VOICE = '@grabada';
+const recorded = new Set((window.HP_VOICES?.words || '').split(' ').filter(Boolean));
 // La voz elegida y la velocidad se guardan solo en este dispositivo: cada equipo trae voces distintas.
 const LS_VOICE = 'hp1.voice';
 const RATES = [[0.7, 'Lenta'], [0.85, 'Normal'], [1, 'Rápida']];
@@ -456,6 +481,7 @@ function zhVoices() {
 function pickVoice() {
   const zh = zhVoices();
   const pref = voicePref();
+  audio.human = pref.name === HUMAN_VOICE && recorded.size > 0;
   audio.voice = zh.find(v => v.name === pref.name) || zh.find(v => /CN|Hans/i.test(v.lang)) || zh[0] || null;
   audio.rate = pref.rate;
   refreshAudioFlag();
@@ -480,6 +506,21 @@ async function initTts(claude) {
   } catch (e) { /* sin voz de la plataforma */ }
 }
 function speak(text, toggle) {
+  if (audio.human && recorded.has(text)) {
+    if (toggle && syllablePlayer && !syllablePlayer.paused && syllablePlayer.hpText === text) { syllablePlayer.pause(); return; }
+    syllablePlayer?.pause();
+    try { speechSynthesis.cancel(); } catch (e) { /* sin voz del sistema */ }
+    const player = new Audio(window.HP_VOICES.base + encodeURIComponent(text) + '.mp3');
+    player.hpText = text;
+    player.playbackRate = audio.rate < 0.8 ? 0.8 : audio.rate > 0.9 ? 1.15 : 1;   // lenta, normal o rápida
+    syllablePlayer = player;
+    // Sin internet (o si falla), la dice la voz del dispositivo.
+    player.play().catch(() => { if (syllablePlayer === player) speakTts(text, toggle); });
+    return;
+  }
+  speakTts(text, toggle);
+}
+function speakTts(text, toggle) {
   syllablePlayer?.pause();
   if (audio.voice) {
     try {
@@ -1023,14 +1064,35 @@ async function initAccount() {
   accountChanged();
   if (auth.user() && location.hash === '#ajustes' && !session) render(true);
 }
-// Borrar exige dos toques: el primero solo avisa.
-function armedButton(text, sure, run) {
-  const b = h('button', { type: 'button', class: 'btn btn-quiet', text });
-  b.addEventListener('click', () => {
-    if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = sure; return; }
-    run(b);
-  });
-  return b;
+// Lo que no se puede deshacer pregunta antes: el botón abre un recuadro rojo que dice qué se
+// pierde, con «Cancelar» enfocado. Recién «Sí» lo hace.
+let dangerSeq = 0;
+function dangerButton(label, ask) {
+  const box = h('div', { class: 'danger-wrap' });
+  const draw = refocus => {
+    const b = h('button', { class: 'btn btn-chip btn-danger', type: 'button', text: label, onclick: open });
+    box.replaceChildren(b);
+    if (refocus) b.focus();                         // al cancelar, el foco vuelve al botón
+  };
+  function open() {
+    const id = 'danger-' + ++dangerSeq;
+    const msg = h('p', { class: 'small', role: 'status' });
+    const no = h('button', { class: 'btn btn-chip', type: 'button', text: 'Cancelar', onclick: () => draw(true) });
+    const yes = h('button', { class: 'btn btn-chip btn-danger-solid', type: 'button', text: ask.yes, onclick: async () => {
+      yes.disabled = no.disabled = true;
+      msg.textContent = ask.busy || 'Un momento…';
+      try { await ask.run(); }
+      catch (e) { yes.disabled = no.disabled = false; msg.textContent = ask.fail || 'No se pudo. Probá de nuevo.'; }
+    } });
+    box.replaceChildren(h('div', { class: 'danger-ask', role: 'alertdialog', 'aria-labelledby': id, 'aria-describedby': id + '-t',
+      onkeydown: e => { if (e.key === 'Escape' && !no.disabled) { e.preventDefault(); draw(true); } } },
+      h('p', { class: 'danger-title', id }, h('span', { 'aria-hidden': 'true', text: '⚠ ' }), ask.title),
+      h('p', { id: id + '-t', text: ask.text }), ask.extra ? ask.extra() : null,
+      h('div', { class: 'inline' }, yes, no), msg));
+    requestAnimationFrame(() => no.focus());
+  }
+  draw(false);
+  return box;
 }
 function accountBox() {
   const auth = window.HP_AUTH;
@@ -1043,10 +1105,11 @@ function accountBox() {
     const out = h('button', { type: 'button', class: 'btn btn-chip', text: 'Cerrar sesión', onclick: async () => {
       busy(out, true); await flush(); await auth.signOut();
     } });
-    const wipe = armedButton('Borrar mis datos de la nube', '¿Seguro? Tocá de nuevo para borrar', async b => {
-      busy(b, true); msg.textContent = 'Borrando…';
-      try { await auth.deleteMyData(); detachSync(); await auth.signOut(); }
-      catch (e) { busy(b, false); msg.textContent = 'No se pudo borrar. Probá de nuevo.'; }
+    const wipe = dangerButton('Borrar mis datos de la nube', {
+      title: '¿Borrar tus datos de la nube?',
+      text: 'Se borran el progreso guardado en tu cuenta y tu puntaje del ranking, y se cierra la sesión. Lo que hay en este navegador queda. No se puede deshacer.',
+      yes: 'Sí, borrar de la nube', busy: 'Borrando…', fail: 'No se pudo borrar. Probá de nuevo.',
+      run: async () => { await auth.deleteMyData(); detachSync(); await auth.signOut(); },
     });
     box.append(h('h3', { text: 'Tu cuenta' }),
       h('p', {}, 'Entraste como ', h('b', { text: user.email || 'tu cuenta' }), '. El progreso se guarda en la nube y se combina en cada dispositivo donde entres.'),
@@ -1775,25 +1838,78 @@ function exampleLines(examples) {
       h('span', { text: py }), h('span', { text: es }), speakButton(hz))));
 }
 
+// Tabla de pinyin: cada sílaba que existe, con la inicial (cómo empieza) arriba y la final
+// (cómo termina) a la izquierda. Tocar una sílaba la hace sonar y muestra sus cuatro tonos.
+const PY_INITIALS = ['b', 'p', 'm', 'f', 'd', 't', 'n', 'l', 'g', 'k', 'h', 'j', 'q', 'x', 'zh', 'ch', 'sh', 'r', 'z', 'c', 's'];
+const PY_FINALS = [
+  ['a', 'o', 'e', '-i', 'er', 'ai', 'ei', 'ao', 'ou', 'an', 'en', 'ang', 'eng', 'ong'],
+  ['i', 'ia', 'iao', 'ie', 'iu', 'ian', 'in', 'iang', 'ing', 'iong'],
+  ['u', 'ua', 'uo', 'uai', 'ui', 'uan', 'un', 'uang', 'ueng'],
+  ['v', 've', 'van', 'vn'],
+];
+// Sin inicial, las finales con i, u y ü se escriben con y o w.
+const PY_ZERO = { yi: 'i', ya: 'ia', yao: 'iao', ye: 'ie', you: 'iu', yan: 'ian', yin: 'in', yang: 'iang', ying: 'ing', yong: 'iong',
+  wu: 'u', wa: 'ua', wo: 'uo', wai: 'uai', wei: 'ui', wan: 'uan', wen: 'un', wang: 'uang', weng: 'ueng',
+  yu: 'v', yue: 've', yuan: 'van', yun: 'vn' };
+function splitSyllable(key) {
+  if (/^[yw]/.test(key)) return PY_ZERO[key] ? ['', PY_ZERO[key]] : null;
+  const ini = ['zh', 'ch', 'sh'].find(x => key.startsWith(x)) || PY_INITIALS.find(x => key.startsWith(x)) || '';
+  let fin = key.slice(ini.length);
+  if (/^[jqx]$/.test(ini) && fin.startsWith('u')) fin = 'v' + fin.slice(1);    // ju se lee jü
+  if (fin === 'i' && /^(zh|ch|sh|r|z|c|s)$/.test(ini)) fin = '-i';             // la i de zi, zhi no suena como i
+  return [ini, fin];
+}
+const TONE_MARKS = { a: 'āáǎà', e: 'ēéěè', i: 'īíǐì', o: 'ōóǒò', u: 'ūúǔù', 'ü': 'ǖǘǚǜ' };
+// La tilde va en la a o la e; en «ou», en la o; si no, en la última vocal.
+function withTone(syl, t) {
+  let i = syl.indexOf('a');
+  if (i < 0) i = syl.indexOf('e');
+  if (i < 0 && syl.includes('ou')) i = syl.indexOf('o');
+  if (i < 0) for (let k = syl.length - 1; k >= 0; k--) if ('iouü'.includes(syl[k])) { i = k; break; }
+  return i < 0 ? syl : syl.slice(0, i) + TONE_MARKS[syl[i]][t - 1] + syl.slice(i + 1);
+}
 function syllableBrowser() {
   if (!syllables.length) return null;
   const display = key => key.replaceAll('v', 'ü');
-  const choice = h('select', {}, syllables.map(key => h('option', { value: key, text: display(key) })));
-  choice.value = 'ma';
+  const grid = new Map();                          // 'inicial|final' -> clave del audio
+  for (const key of syllables) {
+    const parts = splitSyllable(key);
+    if (parts) grid.set(parts.join('|'), key);
+  }
   const status = h('p', { class: 'small muted', role: 'status' });
-  const controls = h('div', { class: 'inline' });
-  const draw = () => {
-    const key = choice.value;
-    status.textContent = '';
-    controls.replaceChildren(...['1 · Parejo', '2 · Sube', '3 · Bajo', '4 · Cae'].map((text, i) =>
-      h('button', { type: 'button', class: 'btn btn-chip', 'aria-label': display(key) + ', tono ' + (i + 1),
-        onclick: () => playSyllable(key, i + 1, status), text })));
-  };
-  choice.addEventListener('change', draw);
-  draw();
-  return h('section', { class: 'card' }, h('h2', { text: 'Escuchá cada sílaba' }),
-    h('p', { text: 'Elegí una sílaba y compará los cuatro tonos. Para el tono neutro, escuchá las palabras completas en los ejemplos.' }),
-    h('label', { class: 'field' }, 'Sílaba en pinyin', choice), controls, status,
+  const now = h('div', { class: 'py-now', 'aria-live': 'polite' });
+  const cellsByKey = new Map();
+  let current = '';
+  const NAMES = ['Parejo', 'Sube', 'Bajo', 'Cae'];
+  function select(key, play) {
+    if (cellsByKey.has(current)) cellsByKey.get(current).classList.remove('on');
+    current = key;
+    cellsByKey.get(key)?.classList.add('on');
+    now.replaceChildren(h('b', { class: 'py-big', text: display(key) }),
+      h('div', { class: 'inline' }, [1, 2, 3, 4].map(t =>
+        h('button', { type: 'button', class: 'btn btn-chip py-tone', 'aria-label': display(key) + ', tono ' + t,
+          onclick: () => playSyllable(key, t, status) },
+          h('b', { text: withTone(display(key), t) }), h('span', { text: t + ' · ' + NAMES[t - 1] })))));
+    if (play) playSyllable(key, 1, status);
+  }
+  const head = h('tr', {}, h('th', { scope: 'col', class: 'py-corner', text: 'final ╲ inicial' }),
+    ['', ...PY_INITIALS].map(ini => h('th', { scope: 'col', text: ini || '—', title: ini ? null : 'Sin inicial' })));
+  const body = PY_FINALS.map(group => h('tbody', {}, group.map(fin =>
+    h('tr', {}, h('th', { scope: 'row', text: fin === '-i' ? '-i' : display(fin) }),
+      ['', ...PY_INITIALS].map(ini => {
+        const key = grid.get(ini + '|' + fin);
+        if (!key) return h('td', {});
+        const b = h('button', { type: 'button', class: 'py-cell', text: display(key), onclick: () => select(key, true) });
+        cellsByKey.set(key, b);
+        return h('td', {}, b);
+      })))));
+  select(syllables.includes('ma') ? 'ma' : syllables[0], false);
+  return h('section', { class: 'card py-card' }, h('h2', { text: 'Escuchá cada sílaba' }),
+    h('p', { text: 'Todas las sílabas del chino en una tabla: arriba cómo empiezan (la inicial) y a la izquierda cómo terminan (la final). Tocá una para escucharla y compará sus cuatro tonos. Para el tono neutro, escuchá las palabras completas en los ejemplos.' }),
+    now, status,
+    h('div', { class: 'py-wrap', tabindex: '0', role: 'region', 'aria-label': 'Tabla de sílabas en pinyin' },
+      h('table', { class: 'py-chart' }, h('caption', { class: 'sr-only', text: 'Sílabas del chino por inicial y final' }), h('thead', {}, head), body)),
+    h('p', { class: 'small muted', text: '— = sin inicial: ahí la i, la u y la ü se escriben con y o w (yi, wu, yu). Después de j, q y x, la ü se escribe u (ju = jü).' }),
     h('p', { class: 'small' }, 'Grabaciones de Chen Wang · ',
       h('a', { href: 'https://github.com/hugolpz/audio-cmn', text: 'audio-cmn (CC BY-SA)' })));
 }
@@ -1854,12 +1970,20 @@ function fraseCard(f, brief) {
     !brief && f.nota ? h('p', { class: 'small', text: f.nota }) : null,
     h('div', { class: 'inline' }, speakButton(f.h), brief ? h('a', { class: 'btn btn-chip', href: '#frases', text: 'Ver todas las frases' }) : null));
 }
+// Recorre todas las frases en un orden mezclado que no cambia: ninguna se repite hasta haber
+// pasado por todas. No depende de lo aprendido, así aprender una ficha no corre el turno.
+let fraseOrder = null;
 function fraseDelDia() {
   const all = window.HP_FRASES || [];
   if (!all.length) return null;
-  const open = all.filter(f => !fraseMissing(f).length);
-  const pool = open.length ? open : all;
-  const card = fraseCard(pool[Math.floor(dayStart(Date.now()) / DAY) % pool.length], true);
+  if (!fraseOrder || fraseOrder.length !== all.length) {
+    fraseOrder = all.map((_, i) => i);
+    let seed = 20261214;
+    const rnd = () => ((seed = Math.imul(seed ^ (seed >>> 15), 2246822507) + 0x9e3779b9 | 0) >>> 0) / 4294967296;
+    for (let i = fraseOrder.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [fraseOrder[i], fraseOrder[j]] = [fraseOrder[j], fraseOrder[i]]; }
+  }
+  const day = Math.round(dayStart(Date.now()) / DAY);
+  const card = fraseCard(all[fraseOrder[day % all.length]], true);
   card.classList.add('frase-hoy');
   card.prepend(h('h2', { text: 'Frase del día' }));
   return card;
@@ -1962,7 +2086,7 @@ function viewHoy() {
 
   const note = h('p', { class: 'foot-note', 'data-sync': '1', text: SYNC_TEXT[sync.state] });
   return [accountInvite(), st.learned ? playerCard(g) : HERO,
-    h('div', { class: 'dash' }, h('div', { class: 'dash-main' }, h('div', { class: 'actions' }, review, learn), st.learned ? gamesCard(st.learned) : null, st.learned ? medals : null, st.learned ? fraseDelDia() : null), path),
+    h('div', { class: 'dash' }, h('div', { class: 'dash-main' }, h('div', { class: 'actions' }, review, learn), st.learned ? fraseDelDia() : null, st.learned ? gamesCard(st.learned) : null, st.learned ? medals : null), path),
     note];
 }
 
@@ -2055,6 +2179,26 @@ function swipeable(card, sides) {
   return card;
 }
 
+// ============ barra de avance de una sesión ============
+// Aprender, repasar y los juegos redibujan la pantalla en cada ficha. La barra no arranca
+// de cero cada vez: sale de donde había quedado (s.barPct) y solo se mueve el relleno.
+function sessionBar(s, done, total, label) {
+  const fill = h('span', { class: 'bar-fill' });
+  const bar = h('div', { class: 'bar', role: 'progressbar', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': String(total) }, fill);
+  bar.set = n => {
+    const pct = total ? Math.min(100, 100 * n / total) : 0;
+    const from = s.barPct;
+    s.barPct = pct;
+    bar.setAttribute('aria-valuenow', String(n));
+    if (from === undefined) { fill.style.width = pct.toFixed(1) + '%'; return; }   // la primera vez crece desde cero
+    fill.classList.add('kept');
+    if (!fill.style.width) fill.style.width = from.toFixed(1) + '%';
+    requestAnimationFrame(() => { void fill.offsetWidth; fill.style.width = pct.toFixed(1) + '%'; });
+  };
+  bar.set(done);
+  return bar;
+}
+
 // ============ vista: Aprender ============
 function startLearn() {
   rollDay();
@@ -2115,13 +2259,13 @@ function viewLearn() {
     const idx = s.idx;
     setTimeout(() => { if (session === s && s.idx === idx) speak(it.h); }, 250);
   }
-  const head = h('div', { class: 'session-head' },
+  const head = h('div', { class: 'study-top' }, h('div', { class: 'session-head' },
     h('a', { class: 'btn btn-quiet', href: '#hoy' }, icon('back'), 'Salir'),
     h('span', { class: 'step', title: 'Ficha nueva ' + (s.idx + 1) + ' de ' + s.batch.length, text: (s.idx + 1) + ' de ' + s.batch.length }),
     simpleToggle(),
     s.hist && s.hist.length ? h('button', { class: 'btn btn-quiet undo', type: 'button', title: 'Volver a la ficha anterior (tecla Z)', onclick: learnBack },
-      icon('undo'), h('span', { class: 'undo-label', text: 'Volver' })) : null,
-    h('span', { class: 'dots', 'aria-hidden': 'true' }, s.batch.map((_, i) => h('i', { class: i <= s.idx ? 'on' : '' }))));
+      icon('undo'), h('span', { class: 'undo-label', text: 'Volver' })) : null),
+    sessionBar(s, s.idx, s.batch.length, 'Avance de las fichas nuevas'));
   const foot = h('div', { class: 'session-foot' },
     h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => learnStep(true), text: 'Ya lo sabía' }),
     h('button', { class: 'btn btn-primary', type: 'button', onclick: () => learnStep(false) },
@@ -2141,15 +2285,18 @@ function startReview() {
   const due = dueItems();
   session = due.length ? newReview(due, false) : null;
 }
+// Mientras Hanzi Writer carga ya se cuenta como «escribir»: si no, la ficha se mostraría un
+// instante como repaso común, con el carácter a la vista. Solo si no carga se vuelve al común.
 function canWrite(it) {
-  return meta.write && !!window.HanziWriter && (it.kind === 1 || it.kind === 3)
+  return meta.write && hw.state !== 'failed' && !(session && session.noWrite === it) && (it.kind === 1 || it.kind === 3)
     && strokeShard(selectedHanzi(it)) != null;
 }
-function reveal(mistakes) {
+function reveal(mistakes, hints = 0) {
   const s = session;
   if (!s || s.type !== 'review' || s.revealed) return;
   s.revealed = true;
   s.mistakes = typeof mistakes === 'number' ? mistakes : null;
+  s.hints = s.mistakes == null ? 0 : hints;
   if (meta.autoAudio && s.queue[0].kind !== 0) speak(s.queue[0].h);
   render();
 }
@@ -2160,7 +2307,7 @@ function gradeCurrent(G) {
   const now = Date.now();
   const rec = cards[it.h] || [0, 0, now, now, 0, 0];
   // lo necesario para deshacer esta nota si fue un dedazo
-  s.undo = { it, rec: rec.slice(), queue: s.queue.slice(), done: s.done, again: s.again, mistakes: s.mistakes, combo: s.combo, best: s.best };
+  s.undo = { it, rec: rec.slice(), queue: s.queue.slice(), done: s.done, again: s.again, mistakes: s.mistakes, hints: s.hints, combo: s.combo, best: s.best };
   s.queue.shift();
   setCard(it.h, schedule(rec, G, now));
   markStudied();
@@ -2168,6 +2315,7 @@ function gradeCurrent(G) {
   else { s.done++; s.combo++; s.best = Math.max(s.best, s.combo); }
   s.revealed = false;
   s.mistakes = null;
+  s.hints = 0;
   if (!s.queue.length) session = { type: 'summary', done: s.done, again: s.again, fresh: s.fresh, prev: s, best: s.best, xp: stats().xp - s.xp0 };
   render();
 }
@@ -2184,6 +2332,7 @@ function undoGrade() {
   s.combo = u.combo;
   s.best = u.best;
   s.mistakes = u.mistakes;
+  s.hints = u.hints || 0;
   s.revealed = true;
   session = s;
   celebrate(gameState());                    // lo ya festejado se recalcula sin esa nota
@@ -2203,20 +2352,26 @@ function viewReview() {
       s.combo >= 3 ? h('span', { class: 'combo', title: '连对 lián duì: ' + tr('aciertos seguidos', 'correct in a row'), text: '×' + s.combo }) : null,
       s.undo ? h('button', { class: 'btn btn-quiet undo', type: 'button', title: 'Volver a la ficha anterior para cambiar la nota (tecla Z)', onclick: undoGrade },
         icon('undo'), h('span', { class: 'undo-label', text: 'Volver' })) : null),
-    h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Avance del repaso', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(s.done) },
-      h('span', { class: 'bar-fill', style: 'width:' + (100 * s.done / total).toFixed(1) + '%' })));
+    sessionBar(s, s.done, total, 'Avance del repaso'));
 
   if (!s.revealed) {
     if (canWrite(it)) {
-      const stage = makeStage(it, { neutral: true });
+      const stage = makeStage(it, { neutral: true, blank: true });
       liveStages.push(stage);
-      stage.note.textContent = 'Escribilo de memoria.';
-      stage.loaded.then(() => {
+      stage.note.textContent = 'Cargando los trazos…';
+      Promise.all([hw.wait, stage.loaded]).then(([ok]) => {
         if (session !== s || s.queue[0] !== it || s.revealed) return;
-        requestAnimationFrame(() => { if (!stage.quiz(false, n => reveal(n))) stage.note.textContent = 'No hay trazos para este carácter.'; });
+        if (!ok) { render(true); return; }             // sin Hanzi Writer: repaso común
+        requestAnimationFrame(() => {
+          if (stage.quiz(false, (n, helped) => reveal(n, helped))) { stage.note.textContent = 'Escribilo de memoria.'; return; }
+          s.noWrite = it;                               // sin trazos (por ejemplo, sin conexión): esta ficha va como repaso común
+          render(true);
+        });
       });
+      s.hint = () => stage.hint();
       const front = h('section', { class: 'panel' }, h('div', { class: 'front' }, readingLine(it), sensesList(it, 4), stage.el));
       const foot = h('div', { class: 'session-foot' },
+        hintButton(() => stage.hint()),
         h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => reveal(99), text: 'No me acuerdo' }));
       return [head, front, foot];
     }
@@ -2233,8 +2388,12 @@ function viewReview() {
   let suggest = 0;
   let verdict = null;
   if (s.mistakes != null) {
-    suggest = s.mistakes === 0 ? 3 : s.mistakes <= 2 ? 2 : 1;
-    verdict = h('p', { class: 'prompt', text: s.mistakes >= 99 ? 'Miralo de nuevo y probá los trazos.' : s.mistakes ? s.mistakes + plural(s.mistakes, ' error al escribirlo.', ' errores al escribirlo.') : 'Lo escribiste sin errores.' });
+    // Cada ayuda pesa como un error: si hizo falta ver un trazo, no se lo sabía del todo.
+    const helped = s.hints || 0;
+    const slips = s.mistakes + helped;
+    suggest = slips === 0 ? 3 : slips <= 2 ? 2 : 1;
+    const parts = [s.mistakes ? s.mistakes + plural(s.mistakes, ' error', ' errores') : '', helped ? helped + plural(helped, ' ayuda', ' ayudas') : ''].filter(Boolean);
+    verdict = h('p', { class: 'prompt', text: s.mistakes >= 99 ? 'Miralo de nuevo y probá los trazos.' : parts.length ? 'Lo escribiste con ' + parts.join(' y ') + '.' : 'Lo escribiste sin errores.' });
   }
   const labels = ['', 'Otra vez', 'Difícil', 'Bien', 'Fácil'];
   const grades = h('div', { class: 'grades' }, [1, 2, 3, 4].map(G =>
@@ -2376,17 +2535,19 @@ function nope(el) {              // «no»: la ficha tiembla un instante
   void el.offsetWidth;
   el.classList.add('no');
 }
-function gameHead(s, right) {
+function gameHead(s, right, bar) {
   const def = GAMES[s.game];
-  return h('div', { class: 'session-head game-head' },
+  return h('div', { class: 'study-top' }, h('div', { class: 'session-head game-head' },
     h('a', { class: 'btn btn-quiet', href: '#hoy' }, icon('back'), 'Salir'),
     zhWord(def.zh, def.py, tr(def.es, def.en), 'game-name'),
-    right);
+    right), bar);
 }
 function viewParejas(s) {
   const status = h('span', { class: 'step', role: 'status', text: missText(s.misses) });
   const tiles = { l: new Map(), r: new Map() };
+  const bar = sessionBar(s, s.done.size, s.items.length, 'Parejas encontradas');
   const paint = () => {
+    bar.set(s.done.size);
     for (const side of ['l', 'r']) {
       for (const [it, el] of tiles[side]) {
         const done = s.done.has(it.h);
@@ -2425,7 +2586,7 @@ function viewParejas(s) {
   };
   const board = h('div', { class: 'match' }, s.items.map((it, i) => [tile('l', it), tile('r', s.right[i])]));
   paint();
-  return [gameHead(s, status), h('section', { class: 'panel game' }, h('p', { class: 'muted small game-how', text: GAMES.parejas.how }), board)];
+  return [gameHead(s, status, bar), h('section', { class: 'panel game' }, h('p', { class: 'muted small game-how', text: GAMES.parejas.how }), board)];
 }
 function viewArmar(s) {
   const it = s.items[s.idx];
@@ -2436,7 +2597,9 @@ function viewArmar(s) {
   const hint = h('p', { class: 'muted small build-hint' });
   const next = h('button', { class: 'btn btn-primary', type: 'button', onclick: gameNext }, s.idx + 1 < n ? 'Siguiente' : 'Terminar', keyHint('Enter'));
   const tiles = new Map();
+  const bar = sessionBar(s, s.idx + (s.revealed ? 1 : 0), n, 'Caracteres armados');
   const paint = () => {
+    bar.set(s.idx + (s.revealed ? 1 : 0));
     status.textContent = (s.idx + 1) + ' de ' + n + (s.misses ? ' · ' + missText(s.misses) : '');
     for (const [ch, el] of tiles) {
       const on = s.picked.has(ch);
@@ -2477,7 +2640,7 @@ function viewArmar(s) {
     return el;
   }));
   paint();
-  return [gameHead(s, status),
+  return [gameHead(s, status, bar),
     h('section', { class: 'panel game build' },
       h('div', { class: 'build-ask' }, h('p', { class: 'reading', text: it.py }), h('p', { class: 'build-gloss', text: shortGloss(it, 2) })),
       h('div', { class: 'cells one' }, cell), sum, tray, hint),
@@ -2652,22 +2815,26 @@ function viewAjustes() {
   const voiceSel = h('select', { id: 'set-voice' });
   const fillVoices = () => {
     const list = zhVoices();
-    voiceSel.replaceChildren(...(list.length ? list.map(v => opt(v.name, v.name.replace(/^(Microsoft|Google) /, '') + (v.localService ? '' : ' (en línea)'))) : [opt('', audio.tts ? 'Voz de la plataforma' : 'No hay voces en chino en este dispositivo')]));
-    voiceSel.disabled = list.length < 2;
-    voiceSel.value = audio.voice ? audio.voice.name : '';
+    voiceSel.replaceChildren(
+      ...(recorded.size ? [opt(HUMAN_VOICE, 'Grabada · Yue Tan, una persona (con internet)')] : []),
+      ...(list.length ? list.map(v => opt(v.name, v.name.replace(/^(Microsoft|Google) /, '') + (v.localService ? '' : ' (en línea)'))) : [opt('', audio.tts ? 'Voz de la plataforma' : 'No hay voces en chino en este dispositivo')]));
+    voiceSel.disabled = voiceSel.options.length < 2;
+    voiceSel.value = audio.human ? HUMAN_VOICE : audio.voice ? audio.voice.name : '';
   };
   fillVoices();
   audio.onVoices = fillVoices;
   const rateSel = h('select', { id: 'set-rate' }, RATES.map(([r, label]) => opt(r, label)));
   rateSel.value = String(voicePref().rate);
   const saveVoice = () => {
+    audio.human = voiceSel.value === HUMAN_VOICE;
     audio.voice = zhVoices().find(v => v.name === voiceSel.value) || audio.voice;
     audio.rate = +rateSel.value;
+    refreshAudioFlag();
     try { localStorage.setItem(LS_VOICE, JSON.stringify({ name: voiceSel.value, rate: audio.rate })); } catch (e) { /* queda para esta visita */ }
   };
   voiceSel.addEventListener('change', saveVoice);
   rateSel.addEventListener('change', saveVoice);
-  const tryVoice = h('button', { class: 'btn btn-chip', type: 'button', onclick: () => speak('你好，我是' + PET(meta.pet.on).zh + '。我们一起学习吧！') }, icon('sound'), h('span', { text: 'Probar' }));
+  const tryVoice = h('button', { class: 'btn btn-chip', type: 'button', onclick: () => speak(audio.human ? '学习' : '你好，我是' + PET(meta.pet.on).zh + '。我们一起学习吧！') }, icon('sound'), h('span', { text: 'Probar' }));
 
   const check = (id, key, label) => {
     const box = h('input', { id, type: 'checkbox' });
@@ -2748,28 +2915,25 @@ function viewAjustes() {
   const uploadBtn = h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => fileIn.click() }, 'Cargar copia');
 
   // reinicio
-  const resetBox = h('div', { class: 'inline' });
-  const askReset = () => {
-    resetBox.replaceChildren(
-      h('span', { class: 'small', text: 'Se borra todo tu progreso, acá y en tu cuenta. No se puede deshacer.' }),
-      h('button', { class: 'btn btn-chip btn-danger', type: 'button', text: 'Sí, borrar todo', onclick: async () => {
-        cards = {};
-        meta.resetAt = Date.now();
-        meta.newToday = 0;
-        meta.days = [];
-        meta.pet = defaultMeta().pet;
-        session = null;
-        saveNow();
-        await resetRemote();
-        touchMeta();
-        render();
-      } }),
-      h('button', { class: 'btn btn-chip', type: 'button', text: 'Cancelar', onclick: drawReset }));
-  };
-  function drawReset() {
-    resetBox.replaceChildren(h('button', { class: 'btn btn-chip btn-danger', type: 'button', text: 'Reiniciar progreso', onclick: askReset }));
-  }
-  drawReset();
+  const resetBox = dangerButton('Reiniciar progreso', {
+    title: '¿Reiniciar todo tu progreso?',
+    text: 'Se borran todas tus fichas, tu racha, tus medallas y tus compañeros, en este navegador' + (sync.col ? ' y en tu cuenta' : '') + '. No se puede deshacer.',
+    extra: () => h('p', { class: 'small' }, 'Si querés guardarlo, ',
+      h('button', { class: 'linkish', type: 'button', text: 'descargá una copia', onclick: () => downloadBtn.click() }), ' antes.'),
+    yes: 'Sí, borrar todo', busy: 'Borrando…',
+    run: async () => {
+      cards = {};
+      meta.resetAt = Date.now();
+      meta.newToday = 0;
+      meta.days = [];
+      meta.pet = defaultMeta().pet;
+      session = null;
+      saveNow();
+      await resetRemote();
+      touchMeta();
+      render();
+    },
+  });
 
   // sin conexión
   const offMsg = h('span', { class: 'small muted', role: 'status' });
@@ -2793,7 +2957,7 @@ function viewAjustes() {
 
   const field = (label, control) => h('label', { class: 'field' }, label, control);
   const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', text });
-  return [h('div', { class: 'settings' },
+  return [settingsLayout(
     h('section', { class: 'card' },
       h('h2', { text: 'Estudio' }),
       field('Idioma de los significados', lang),
@@ -2805,7 +2969,8 @@ function viewAjustes() {
       check('set-simple', 'simple', 'Tarjetas simples: mientras estudiás, solo lo esencial (carácter, lectura, significado y piezas)'),
       check('set-audio', 'autoAudio', 'Pronunciar solo cada ficha: al aprenderla y al ver la respuesta'),
       h('div', { class: 'voice-row' }, field('Voz', voiceSel), field('Velocidad', rateSel), tryVoice),
-      h('p', { class: 'small muted', text: 'Las voces las trae tu navegador. En Edge hay voces naturales (Xiaoxiao, Yunxi…); en Windows podés sumar más en Configuración › Hora e idioma › Voz. Se guardan solo en este dispositivo.' })),
+      h('p', { class: 'small muted' }, '«Grabada» usa grabaciones de una persona (Yue Tan, audio-cmn, CC BY-SA) para ' + fmt(recorded.size) + ' palabras y caracteres; las demás y las oraciones van con la voz del dispositivo. Las otras voces las trae tu navegador; en Edge hay voces naturales (Xiaoxiao, Yunxi…). Para sumar voces de mandarín en Windows, Mac, iPhone o Android: ',
+        link('https://github.com/mauroemartinez/hanzi-por-piezas/blob/main/docs/voces.md', 'cómo instalarlas'), '. La elegida se guarda solo en este dispositivo.')),
     h('section', { class: 'card' },
       h('h2', { text: 'Punto de partida' }),
       h('p', { text: 'Si ya estudiaste chino, salteá las etapas que conocés. Lo salteado igual vuelve a repaso, repartido en las próximas semanas.' }),
@@ -2882,13 +3047,13 @@ function viewReglas() {
           [b('Fácil: '), 'salió sin pensar. El intervalo crece más.'],
           'Cada botón muestra cuándo vuelve la ficha si lo elegís.',
           [b('Volver: '), 'deshace la última nota, también desde el resumen final.'],
-          [b('Escribir de memoria: '), 'si lo activás en Ajustes, los caracteres se repasan dibujándolos. Según tus errores, se sugiere una nota.'],
+          [b('Escribir de memoria: '), 'si lo activás en Ajustes, los caracteres se repasan dibujándolos. Según tus errores, se sugiere una nota. Si te trabás, «Ver próximo trazo» muestra un instante el trazo que sigue (lo escribís igual); cada ayuda cuenta como un error.'],
         ])),
       card('Gestos y teclas',
         list([
           'Deslizá la ficha: en el repaso, a la derecha es Bien y a la izquierda Otra vez; al aprender, derecha es Siguiente e izquierda Ya lo sabía.',
           'Tocá el frente de la ficha para ver la respuesta.',
-          [k('Espacio'), ' muestra la respuesta · ', k('1'), ' a ', k('4'), ' califican · ', k('Enter'), ' sigue al aprender · ', k('Z'), ' vuelve · ', k('F'), ' marca favorito'],
+          [k('Espacio'), ' muestra la respuesta · ', k('1'), ' a ', k('4'), ' califican · ', k('Enter'), ' sigue al aprender · ', k('Z'), ' vuelve · ', k('F'), ' marca favorito · ', k('H'), ' muestra el próximo trazo al escribir'],
           [b('Simple: '), 'el botón de arriba reduce la ficha a lo esencial; tocalo de nuevo para verla completa.'],
         ])),
       card('XP y niveles',
@@ -2914,7 +3079,7 @@ function viewReglas() {
         ])),
       card('Tus compañeros',
         list([
-          [b('Empezás con 小饺, un dumpling: '), 'crece con lo que estudiás. ' + PETS[0].stages.map(([lv, zh, py, name]) => zh + ' ' + py + ' (' + name.toLowerCase() + ', nivel ' + lv + ')').join(', ') + '.'],
+          [b('Empezás con ' + PETS[0].zh + ' ' + PETS[0].py + ', un dumpling: '), 'crece con lo que estudiás. ' + PETS[0].stages.map(([lv, zh, py, name]) => zh + ' ' + py + ' (' + name.toLowerCase() + ', nivel ' + lv + ')').join(', ') + '.'],
           [b('Cuando llega a su última forma, se suma otro: '), PETS.slice(1).map(p => p.zh + ' ' + p.py + ' (' + p.food + ')').join(', después ') + '. Cada uno tiene sus cinco formas.'],
           'En Perfil elegís con quién estudiar. Solo crece el que está con vos y cada uno guarda su nivel.',
           [b('Cambia de humor: '), 'tiene sueño si hoy no estudiaste, está contento cuando ya estudiaste y se pone orgulloso cuando cumplís la meta del día.'],
@@ -2960,6 +3125,17 @@ function reportLink(it) {
   const body = (it ? 'Ficha: ' + it.h + '\nPinyin: ' + it.py + '\nSignificado: ' + shortGloss(it, 4) + '\n' : '')
     + '\n¿Qué pasó?\n\n¿Qué debería pasar?\n\n';
   return h('a', { class: 'btn btn-quiet report-link', href: 'mailto:mauro@globalaize.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body), text: 'Reportar un error' });
+}
+// Ajustes en dos columnas fijas, con la misma separación entre todas las tarjetas. La última de
+// cada columna se estira para que las dos terminen a la misma altura y la tarjeta de abajo
+// quede a la distancia de siempre. En el celu es una sola columna, en el orden de siempre.
+function settingsLayout(...cards) {
+  const [estudio, partida, guardar, ...rest] = cards.filter(Boolean);
+  const datos = rest.pop();
+  return h('div', { class: 'settings settings-cols' },
+    h('div', { class: 'settings-col' }, estudio, partida),
+    h('div', { class: 'settings-col' }, guardar, ...rest),
+    datos);
 }
 function detailContent(it) {
   const c = cards[it.h];
@@ -3078,6 +3254,7 @@ document.addEventListener('keydown', e => {
   }
   if (session.type === 'learn' && e.key === 'Enter') { e.preventDefault(); learnStep(false); }
   else if (session.type === 'review' && !session.revealed && (e.key === ' ' || e.key === 'Enter') && !canWrite(session.queue[0])) { e.preventDefault(); reveal(); }
+  else if (session.type === 'review' && !session.revealed && (e.key === 'h' || e.key === 'H') && canWrite(session.queue[0]) && session.hint) { e.preventDefault(); session.hint(); }
   else if (session.type === 'review' && session.revealed && e.key >= '1' && e.key <= '4') { e.preventDefault(); gradeCurrent(+e.key); }
 });
 window.addEventListener('pagehide', savePending);
@@ -3098,7 +3275,7 @@ function upgradeHero() {
   const text = HERO.querySelector('.hero-text');
   if (text && !HERO.querySelector('.hero-mascot')) {
     text.append(h('div', { class: 'hero-mascot' }, mascotEl(null, { stage: 0, mood: 'happy', size: 64 }),
-      h('p', {}, h('b', { lang: 'zh-Hans', text: '你好！' }), ' Soy 小饺, una bolita de masa. Si estudiás conmigo, me voy convirtiendo en dumpling.')));
+      h('p', {}, h('b', { lang: 'zh-Hans', text: '你好！' }), ' nǐ hǎo · Soy ', h('b', { lang: 'zh-Hans', text: PETS[0].zh }), ' ' + PETS[0].py + ', una bolita de masa. Si estudiás conmigo, me voy convirtiendo en dumpling.')));
   }
   HERO.querySelectorAll('.cell[data-ch]').forEach(cell => {
     const ch = cell.dataset.ch;
@@ -3146,10 +3323,6 @@ async function boot() {
   route();
   initRemote();
   initAccount();
-  // Si se entró directo a un repaso «escribiendo», la ficha se rearma cuando llega Hanzi Writer.
-  hw.wait.then(ok => {
-    if (ok && session && session.type === 'review' && !session.revealed && canWrite(session.queue[0])) render(true);
-  });
 }
 boot();
 })();

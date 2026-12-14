@@ -36,7 +36,7 @@ def main():
     head = between(html, "head").replace(
         '<link rel="stylesheet" href="styles.css">', "<style>\n" + css + "</style>")
     body = between(html, "body")
-    for name in ("pinyin.js", "grammar.js", "frases.js", "community-config.js", "community.js", "app.js"):
+    for name in ("pinyin.js", "voces.js", "grammar.js", "frases.js", "community-config.js", "community.js", "app.js"):
         js = read(name).replace("</script", "<" + chr(92) + "/script")
         body = body.replace(f'<script src="{name}"></script>', "<script>\n" + js + "</script>")
     assert "styles.css" not in head and 'src="app.js"' not in body, "no se pudo incrustar estilos o script"

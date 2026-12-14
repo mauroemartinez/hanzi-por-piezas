@@ -44,6 +44,17 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 
 ## Ideas
 
+- **Cómo se pronuncia cada sonido**: una guía de cada inicial (consonante), cada final y
+  los cuatro tonos, con audio y comparaciones, para aprender a pronunciar desde cero.
+- **Mucha más gramática**: ampliar Gramática y sonidos con muchos más temas y ejemplos.
+- **Los juegos mantienen la racha**: jugar (Parejas, Armar) cuenta como día estudiado.
+  Hoy la práctica libre no cambia los repasos ni la racha; habría que cambiar ese texto
+  y la regla en Reglas.
+- **Caracteres coloreados por tono**: donde el texto es blanco, cada carácter (y su
+  pinyin) toma el color de su tono, con la convención más difundida en diccionarios
+  de chino (1 rojo, 2 verde, 3 azul, 4 violeta, neutro gris; confirmarla antes).
+  Documentar la tabla color ↔ tono en Reglas y en la documentación.
+
 - [ ] **Oraciones de ejemplo**: 1 a 3 por ficha, de muy simple a avanzada. Hay
       155 oraciones para 79 fichas muy usadas del HSK 1 en
       [`build/ejemplos.json`](build/ejemplos.json), que se ven en el detalle de la
@@ -68,6 +79,13 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 
 ## Hecho
 
+- Barra de avance que sigue desde donde estaba al pasar de ficha (repaso, aprender y juegos).
+- Ayuda al escribir de memoria: «Ver próximo trazo» (tecla H) muestra un instante el trazo que toca; cuenta como un error en la nota sugerida. El carácter ya no aparece mientras carga.
+- Tabla de pinyin con todas las sílabas (inicial × final) y sus cuatro tonos grabados.
+- Voz «Grabada» (Yue Tan, audio-cmn) para 7.446 palabras y caracteres; guía para sumar voces en [docs/voces.md](docs/voces.md).
+- Aviso rojo con pregunta antes de reiniciar el progreso o borrar los datos de la nube.
+- Frase del día más arriba en Hoy, sin repetirse hasta pasar por todas.
+- Ajustes y Reglas con separaciones parejas.
 - Orden por piezas: 13.141 ítems del HSK 3.0, cada uno después de lo que necesita.
 - Trazos con cada pieza en su color, animación y práctica con pincel.
 - Repaso espaciado FSRS-4.5 con cuatro notas, orden mezclado y deshacer.

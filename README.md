@@ -281,6 +281,7 @@ las reglas del código y cómo aportar contenido están en
 | [Tecnologías y por qué](#tecnologías-y-por-qué) | Qué usa la app y por qué cada cosa |
 | [docs/arquitectura.md](docs/arquitectura.md) | Mapa del código, qué se guarda y recetas para cambios comunes |
 | [docs/guia-de-traduccion.md](docs/guia-de-traduccion.md) | Criterios para traducir al español |
+| [docs/voces.md](docs/voces.md) | Cómo sumar voces de mandarín en Windows, Mac, iPhone, Android y Linux |
 | [supabase/README.md](supabase/README.md) | Paso a paso del proyecto de Supabase: cuentas, progreso en la nube y ranking |
 
 ## Tecnologías y por qué
@@ -302,7 +303,7 @@ actualiza acá con su porqué.
 | ✍️ [Hanzi Writer](https://hanziwriter.org/) | Animar y practicar trazos | Es la referencia para trazos chinos en la web, MIT y liviana. Va copiada en `app/vendor/` para que funcione sin conexión. |
 | 🧠 FSRS-4.5 | Decidir cuándo repasar cada ficha | El algoritmo de repaso espaciado abierto más preciso hoy. Son pocas líneas en `app.js`, sin librería. |
 | 🔊 Web Speech API | Pronunciar palabras y oraciones | Viene con el navegador y con voces de mandarín del sistema; sin servidores ni costo. |
-| 🎙️ <img src="https://cdn.simpleicons.org/jsdelivr" width="16" height="16" alt=""> Grabaciones de [audio-cmn](https://github.com/hugolpz/audio-cmn) | Escuchar cada sílaba en sus cuatro tonos | Voz humana real para comparar tonos, con licencia libre, servida desde jsDelivr. |
+| 🎙️ <img src="https://cdn.simpleicons.org/jsdelivr" width="16" height="16" alt=""> Grabaciones de [audio-cmn](https://github.com/hugolpz/audio-cmn) | Escuchar cada sílaba en sus cuatro tonos (tabla de pinyin) y, si se elige «Grabada», 7.446 palabras y caracteres | Voces de personas reales para comparar tonos, con licencia libre, servidas desde jsDelivr. Si no hay grabación o internet, habla la voz del dispositivo. |
 | <img src="https://cdn.simpleicons.org/googlefonts" width="16" height="16" alt=""> IBM Plex Sans y Mono, Barlow Condensed | Tipografías | Las de la marca Globalaize; abiertas y legibles en pantallas chicas. |
 
 **Cuentas y nube**
@@ -336,6 +337,7 @@ licencias:
 | Trazos (`graphics.txt`) | Make Me a Hanzi, a partir de las fuentes Arphic | Arphic Public License |
 | Animación y práctica de trazos | [Hanzi Writer](https://hanziwriter.org/) | MIT |
 | Grabaciones por sílaba y tono | [audio-cmn](https://github.com/hugolpz/audio-cmn), Chen Wang, Hugo Lopez y Nicolas Vion | CC BY-SA |
+| Grabaciones de palabras (voz «Grabada») | [audio-cmn](https://github.com/hugolpz/audio-cmn), Yue Tan, Nicolas Vion y Hugo Lopez | CC BY-SA |
 | Repaso espaciado | [FSRS-4.5](https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm) | — |
 
 Los textos completos de esas licencias están en [`LICENSES/`](LICENSES/).

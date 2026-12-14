@@ -3,7 +3,7 @@
 // una copia; sin red, o si la red no contesta en 5 segundos, se usa la última copia guardada.
 // Solo se ocupa de los archivos de la app: fuentes, audio y servicios externos van por su cuenta.
 const CACHE = 'hp-v1';
-const CORE = ['./', 'styles.css', 'app.js', 'data.js', 'es.js', 'frases.js', 'pinyin.js', 'grammar.js',
+const CORE = ['./', 'styles.css', 'app.js', 'data.js', 'es.js', 'frases.js', 'pinyin.js', 'voces.js', 'grammar.js',
   'community-config.js', 'community.js', 'vendor/hanzi-writer.min.js', 'manifest.webmanifest', 'icon-192.png'];
 
 self.addEventListener('install', e => {

@@ -45,6 +45,7 @@ Archivos de `app/`:
 | `app.js` | Toda la lógica, en un solo archivo | Sí |
 | `community.js`, `community-config.js` | Cuenta (Google o código por mail), progreso en la nube y ranking, contra Supabase | Sí |
 | `grammar.js`, `pinyin.js` | Contenido de Gramática y catálogo de sílabas grabadas | Sí |
+| `voces.js` | Qué palabras tienen grabación de una persona (voz «Grabada») | No: lo genera `node build/audio_words.mjs` |
 | `sw.js`, `manifest.webmanifest`, `icon-*.png` | Uso sin conexión e instalación como app | Sí |
 | `vendor/hanzi-writer.min.js` | Hanzi Writer, para animar y practicar trazos | No (es de terceros) |
 | `data.js`, `es.js`, `strokes/`, `strokes-traditional/` | El currículo, las traducciones y los trazos | No: los genera `build/build_data.py` |

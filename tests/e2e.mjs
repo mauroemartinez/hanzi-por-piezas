@@ -400,12 +400,12 @@ async function escritura() {
   const ord = await p.eval(`HP.items.find(i => i.h === ${JSON.stringify(CH)}).ord`);
   const medians = await p.eval(`fetch('strokes/' + String(Math.floor(${ord} / 32)).padStart(3, '0') + '.js').then(r => r.text()).then(t => JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1))[${JSON.stringify(CH)}].m)`);
   // dibuja los trazos del carácter sobre el lienzo de Hanzi Writer (mismo encuadre que hwOptions)
-  const draw = async selector => {
+  const draw = async (selector, from = 0, to = medians.length) => {
     const box = await p.eval(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
     const pad = Math.round(box.w * 0.08);
     const scale = (box.w - 2 * pad) / 1024;
     const pt = ([x, y]) => [box.x + pad + x * scale, box.y + box.h - pad - (y + 124) * scale];
-    for (const m of medians) {
+    for (const m of medians.slice(from, to)) {
       const line = [];
       for (let i = 0; i < m.length - 1; i++) {
         const [a, b] = [pt(m[i]), pt(m[i + 1])];
@@ -426,24 +426,47 @@ async function escritura() {
   await p.clickText('Practicar', '#detail button');
   await p.waitFor(`document.querySelector('#detail .hw svg')`, 8000);
   await sleep(300);
+  // Cada vez que se pide ayuda, Hanzi Writer dibuja un instante el trazo que toca.
+  await p.eval(`(() => { const o = HanziWriter.prototype.highlightStroke; window.__hl = [];
+    HanziWriter.prototype.highlightStroke = function (n) { window.__hl.push(n); return o.apply(this, arguments); }; })()`);
+  await p.clickText('Ver próximo trazo', '#detail button');
+  await sleep(1400);
   await draw('#detail .hw');
   await p.waitFor(`/errores|Sin errores/.test(document.querySelector('#detail .stage-note').textContent)`, 6000);
-  ok((await p.eval(`document.querySelector('#detail .stage-note').textContent`)).startsWith('Sin errores'), 'Practicar: dibujar los trazos bien termina sin errores');
+  ok((await p.eval(`document.querySelector('#detail .stage-note').textContent`)).startsWith('Sin errores · 1 ayuda') && await p.eval(`window.__hl.join() === '0'`),
+    'Practicar: la ayuda muestra el primer trazo, igual hay que escribirlo, y se cuenta');
 
   await p.storage(`(() => {
     const now = Date.now();
     localStorage.setItem('hp1.cards', JSON.stringify({ ${JSON.stringify(CH)}: [5, 5, now - 1000, now - 3 * ${DAY}, 2, 0] }));
     localStorage.setItem('hp1.meta', JSON.stringify({ v: 1, lang: 'es', newPerDay: 15, autoAudio: false, pieces: true, write: true, day: '', newToday: 0, days: [], resetAt: 0, updated: 1 }));
   })()`);
+  // Vigila la carga entera: el frente no puede mostrar el carácter ni un instante.
+  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    window.__flash = '';
+    new MutationObserver(() => {
+      const f = document.querySelector('main .front');
+      if (f && !window.__flash && (f.querySelector('.glyph-svg, .cell-text') || f.closest('.tap'))) window.__flash = f.textContent.slice(0, 40) || 'trazo';
+    }).observe(document, { childList: true, subtree: true });
+  ` });
   await p.goto(BASE + 'styles.css', 'none');
   await p.goto(BASE + '#repasar');                                    // entrar directo, antes de que llegue Hanzi Writer
   await p.waitFor(`document.querySelector('.front .hw svg')`, 10000);
-  ok(await p.eval(`!document.querySelector('.front .glyph-svg')`), 'repaso escribiendo: el frente no muestra el carácter');
+  ok(await p.eval(`!document.querySelector('.front .glyph-svg') && !window.__flash`), 'repaso escribiendo: el frente nunca muestra el carácter, ni mientras carga', await p.eval('window.__flash'));
   await sleep(300);
-  await draw('.front .hw');
+  await p.eval(`(() => { const o = HanziWriter.prototype.highlightStroke; window.__hl = [];
+    HanziWriter.prototype.highlightStroke = function (n) { window.__hl.push(n); return o.apply(this, arguments); }; })()`);
+  await p.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }))`);
+  await sleep(1400);
+  await draw('.front .hw', 0, 1);
+  ok(await p.eval(`window.__hl.join() === '0' && !document.querySelector('.grades')`), 'repaso escribiendo: la ayuda (tecla H) muestra el trazo que toca y no lo hace por vos');
+  await p.click('.session-foot .hint-btn');
+  await sleep(1400);
+  await draw('.front .hw', 1);
   await p.waitFor(`document.querySelector('.grades')`, 6000);
-  ok(await p.eval(`document.querySelector('main > .prompt').textContent`) === 'Lo escribiste sin errores.', 'escribirlo bien muestra la respuesta');
-  ok(await p.eval(`document.querySelector('.grade.suggest b').textContent`) === 'Bien', 'y sugiere «Bien»');
+  ok(await p.eval(`window.__hl.join() === '0,1'`), 'la siguiente ayuda muestra el trazo que sigue');
+  ok(await p.eval(`document.querySelector('main > .prompt').textContent === 'Lo escribiste con 2 ayudas.' && !!document.querySelector('.grade.g2.suggest')`),
+    'escribirlo con ayudas muestra la respuesta y sugiere «Difícil»');
   consoleErrors.push(...p.logs);
   await p.close();
 }
@@ -491,6 +514,13 @@ async function pestanas() {
   await a.eval(`location.hash = '#ajustes'`);
   await a.waitFor(`document.querySelector('.settings')`);
   await front(a);
+  await a.clickText('Reiniciar progreso');
+  await a.waitFor(`document.querySelector('.danger-ask')`);
+  ok(await a.eval(`(() => { const d = document.querySelector('.danger-ask'); return /¿Reiniciar todo tu progreso\\?/.test(d.textContent) && /No se puede deshacer/.test(d.textContent)
+    && getComputedStyle(d).borderTopColor === getComputedStyle(document.querySelector('.danger-title')).color && document.activeElement.textContent === 'Cancelar'; })()`),
+    'reiniciar pregunta antes, con el aviso en rojo y «Cancelar» enfocado');
+  await a.clickText('Cancelar', '.danger-ask button');
+  ok(await a.eval(`!document.querySelector('.danger-ask')`) && await stored(a) === 3, 'cancelar no borra nada');
   await a.clickText('Reiniciar progreso');
   await a.clickText('Sí, borrar todo');
   ok(await until(() => stored(a), 0) === 0, 'reiniciar en A borra lo guardado');
@@ -669,13 +699,25 @@ async function perfilYGramatica() {
   await p.click('[data-nav="lista"]');
   await p.waitFor(`document.querySelector('a[href="#gramatica"]')`);
   await p.click('a[href="#gramatica"]');
-  await p.waitFor(`document.querySelector('.grammar select')`);
+  await p.waitFor(`document.querySelector('.py-chart')`);
   await p.clickText('看 · mirar, leer u opinar', '.grammar summary');
   ok(await p.eval(`[...document.querySelectorAll('.grammar details[open] .example-line')].length === 2 &&
     document.scrollingElement.scrollWidth <= innerWidth + 1`), 'Gramática abre dos ejemplos y entra en el ancho del celular');
   await p.eval(`window.Audio = class { constructor(url) { window.__clip = url; } pause() {} play() {return Promise.resolve();} }`);
   await p.click('.grammar button[aria-label="ma, tono 3"]');
   ok(await p.eval(`window.__clip.endsWith('/cmn-ma3.mp3')`), 'el pinyin reproduce la grabación del tono elegido');
+  await p.eval(`[...document.querySelectorAll('.py-cell')].find(b => b.textContent === 'lü').click()`);
+  ok(await p.eval(`window.__clip.endsWith('/cmn-lv1.mp3') && document.querySelector('.py-big').textContent === 'lü'
+    && [...document.querySelectorAll('.py-tone b')].map(b => b.textContent).join() === 'lǖ,lǘ,lǚ,lǜ'
+    && document.querySelectorAll('.py-cell').length > 400 && document.scrollingElement.scrollWidth <= innerWidth + 1`),
+    'la tabla de pinyin: tocar una sílaba la hace sonar y muestra sus cuatro tonos, sin desbordar el celular');
+  // Voz grabada: las palabras con grabación de una persona suenan con ella; si no hay, la voz del dispositivo.
+  await p.eval(`localStorage.setItem('hp1.voice', JSON.stringify({ name: '@grabada', rate: 0.85 })); location.hash = '#ajustes'; location.reload()`);
+  await p.waitFor(`!!window.HP && document.querySelector('#set-voice')`);
+  await p.eval(`window.__played = []; window.Audio = class { constructor(url) { this.src = url; } pause() {} play() { window.__played.push(this.src); return Promise.resolve(); } }`);
+  ok(await p.eval(`document.querySelector('#set-voice').value === '@grabada' && /Yue Tan/.test(document.querySelector('#set-voice').selectedOptions[0].textContent)`), 'Ajustes ofrece la voz grabada de una persona');
+  await p.clickText('Probar');
+  ok(await until(() => p.eval(`window.__played.some(u => decodeURIComponent(u).endsWith('/64k/hsk/cmn-学习.mp3'))`), true), 'con la voz grabada, «Probar» reproduce la grabación de la palabra');
   await p.click('[data-nav="lista"]');
   await p.waitFor(`document.querySelector('#f-q')`);
   await p.eval(`{ const s = document.querySelector('#f-q'); s.value = '看'; s.dispatchEvent(new Event('input')); }`);
@@ -741,7 +783,12 @@ async function frasesYCalendario() {
     localStorage.setItem('hp1.cards', JSON.stringify({ '马': rec, '到': rec, '成': rec, '功': rec, '好': rec }));
     localStorage.setItem('hp1.meta', JSON.stringify({ v: 2, autoAudio: false, days: [5, 4, 3, 1, 0].map(key) }));
   })()`);
-  ok(await p.eval(`!!document.querySelector('.frase-hoy .frase-h') && !!document.querySelector('.frase-hoy a[href="#frases"]')`), 'Hoy muestra la frase del día');
+  ok(await p.eval(`!!document.querySelector('.frase-hoy .frase-h') && !!document.querySelector('.frase-hoy a[href="#frases"]')
+    && document.querySelector('.dash-main .actions').nextElementSibling === document.querySelector('.frase-hoy')`), 'Hoy muestra la frase del día, justo debajo de repasar y aprender');
+  // En 74 días seguidos pasan las 74 frases, sin repetir (aunque cambie lo aprendido).
+  ok(await p.eval(`(() => { const real = Date.now; const seen = new Set();
+    for (let d = 0; d < HP_FRASES.length; d++) { Date.now = () => real() + d * 86400000; HP.render(true); seen.add(document.querySelector('.frase-hoy .frase-h').textContent); }
+    Date.now = real; HP.render(true); return seen.size === HP_FRASES.length; })()`), 'la frase del día no se repite hasta pasar por todas');
   await p.click('.frase-hoy a[href="#frases"]');
   await p.waitFor(`document.querySelectorAll('.frases .frase').length > 50`);
   let r = await p.eval(`({ n: document.querySelectorAll('.frases .frase').length, total: HP_FRASES.length,
@@ -862,6 +909,13 @@ async function juegos() {
     await p.eval(`(() => { const s = HP.session(); document.querySelectorAll('.build-tile').forEach(t => { if (s.leaves.includes(t.dataset.ch)) t.click(); }); })()`);
     if (!i) ok(await p.eval(`HP.session().revealed && document.querySelector('.build-sum').textContent.endsWith('= ' + HP.session().items[0].h) && !document.querySelector('.session-foot .btn').disabled`), 'con todas las piezas aparece el carácter armado');
     await p.eval(`document.querySelector('.session-foot .btn').click()`);
+    if (i === 1) {
+      // Al pasar de carácter la barra no vuelve a crecer desde cero: sigue donde estaba (2 de 5) y no anima de nuevo.
+      await sleep(80);
+      ok(await p.eval(`(() => { const f = document.querySelector('.study-top .bar-fill'); const w = f.getBoundingClientRect().width / f.parentNode.getBoundingClientRect().width;
+        return f.classList.contains('kept') && getComputedStyle(f).animationName === 'none' && w > 0.3 && parseFloat(f.style.width) === 40; })()`),
+        'al pasar de carácter, la barra de avance sigue desde donde estaba');
+    }
   }
   ok(await until(() => p.eval(`/Juego terminado/.test(document.querySelector('.summary h1')?.textContent || '')`), true) && await fits(), 'después de cinco caracteres termina Armar, en una pantalla');
   ok(await state() === before, 'jugar no cambia las fichas ni los días de estudio');
@@ -937,6 +991,11 @@ async function cuenta() {
   ok(await until(() => p.eval(`(document.querySelector('.notice')?.textContent || '').includes('Listo: lo de este navegador ya está en tu cuenta (2 fichas aprendidas)')`), true),
     'la primera vez avisa que lo del navegador se subió a la cuenta');
   ok(await p.eval(`window.__calls.filter(c => c.path.startsWith('/rest/')).every(c => c.token === 'Bearer cuenta')`), 'cada lectura y escritura va con la sesión de la cuenta');
+  await p.clickText('Borrar mis datos de la nube');
+  await p.waitFor(`document.querySelector('.account .danger-ask')`);
+  ok(await p.eval(`/¿Borrar tus datos de la nube\\?/.test(document.querySelector('.account .danger-ask').textContent)`), 'borrar los datos de la nube pregunta antes, con aviso en rojo');
+  await p.clickText('Cancelar', '.danger-ask button');
+  ok(await p.eval(`!window.__calls.some(c => c.path.endsWith('hanzi_delete_my_data')) && /Entraste como/.test(document.querySelector('.account').textContent)`), 'cancelar no borra la nube');
   await p.clickText('Cerrar sesión');
   await p.waitFor(`document.querySelector('.account').textContent.includes('Entrar con Google')`);
   ok(await p.eval(`window.__calls.some(c => c.path === '/auth/v1/logout') && !HP.sync.col && !!HP.cards()['好'] &&
