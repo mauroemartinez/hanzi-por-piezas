@@ -48,7 +48,9 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
   solo con cuenta. Ojo: entrar con Google no prueba la edad (Google no comparte una edad
   verificada; la fecha de nacimiento es un permiso extra, la declara la persona y obliga a
   verificar la app). Opción realista: cuenta + declaración de mayoría de edad + aviso, y
-  apagado por defecto.
+  apagado por defecto. Con un descargo visible: se enseña para entender el idioma, y el
+  uso de lo aprendido queda a criterio y responsabilidad de quien lo aprende (sumarlo
+  también a las condiciones en privacidad.html).
 
 - **Ficha de un carácter sin scroll**: al abrir un carácter (detalle), aprovechar mejor
   el espacio para que entre en una pantalla, al menos en una laptop chica (1366×768).
