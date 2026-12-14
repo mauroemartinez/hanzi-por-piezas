@@ -16,6 +16,10 @@ const until = async (fn, want, ms = 6000) => {
 };
 const consoleErrors = [];
 const desktop = () => openPage({ width: 1100, height: 900, mobile: false, dpr: 1 });
+// La racha depende del día de la semana (los fines de semana son libres): estas pruebas
+// corren siempre «el viernes 11 de diciembre de 2026 al mediodía», con el reloj andando.
+const onFriday = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source:
+  `{ const off = new Date(2026, 11, 11, 12).getTime() - Date.now(); const real = Date.now.bind(Date); Date.now = () => real() + off; }` });
 
 // ===================================================================== búsqueda
 async function busqueda() {
@@ -153,6 +157,7 @@ async function repaso() {
 async function racha() {
   console.log('\n# Racha y días de descanso');
   const p = await desktop();
+  await onFriday(p);
   await p.goto(BASE);
   const first = await p.eval(`HP.items[0].h`);
   // offsets: días hacia atrás en que se estudió (0 = hoy)
@@ -171,7 +176,10 @@ async function racha() {
   await check([...range(5, 10), 3, 1], { run: 8, shield: '0/3', note: false }, 'dos días salteados se cubren con descansos ganados');
   await check(range(2, 6), { run: 5, shield: '0/3', note: true }, 'ayer sin estudiar: se gasta un descanso y avisa');
   await check(range(1, 12), { run: 12, shield: '3/3', note: false }, 'los descansos se juntan hasta 3');
-  await check([...range(6, 10), ...range(1, 3)], { run: 3, shield: '1/3', note: false }, 'sin descansos suficientes la racha se corta y vuelve a empezar');
+  // hoy es viernes: 1 = jueves, 5 = domingo, 6 = sábado, 7 = viernes pasado…
+  await check([...range(8, 12), ...range(1, 3)], { run: 3, shield: '1/3', note: false }, 'sin descansos suficientes la racha se corta y vuelve a empezar');
+  await check([...range(7, 11), ...range(1, 4)], { run: 9, shield: '3/3', note: false }, 'un fin de semana sin estudiar no corta la racha ni gasta descansos');
+  await check([...range(5, 9), ...range(1, 3)], { run: 8, shield: '1/3', note: false }, 'estudiar el fin de semana suma a la racha');
   consoleErrors.push(...p.logs);
   await p.close();
 }
@@ -774,6 +782,7 @@ async function perfilYGramatica() {
 async function frasesYCalendario() {
   console.log('\n# Frases, ejemplos y calendario de racha');
   const p = await desktop();
+  await onFriday(p);
   // Estudió hace 5, 4 y 3 días (gana un descanso), faltó hace 2, y volvió ayer y hoy.
   await p.storage(`(() => {
     const now = Date.now();
@@ -824,6 +833,9 @@ async function frasesYCalendario() {
   await p.click('.calendar [aria-label="Mes anterior"]');
   const prev = await count();
   ok(now.fire + prev.fire === 5 && now.ice + prev.ice === 1 && now.cells >= 28, 'el calendario muestra 5 días de fuego y 1 de hielo', { now, prev });
+  await p.click('.calendar [aria-label="Mes siguiente"]');
+  ok(await p.eval(`document.querySelectorAll('.cal-day.fire .cal-pic').length > 0 && /por usar/.test(document.querySelector('.cal-legend').textContent) && !/Racha actual/.test(document.querySelector('.calendar').textContent)`),
+    'el calendario lleva dibujitos y una leyenda corta con los descansos por usar');
   consoleErrors.push(...p.logs);
   await p.close();
 }

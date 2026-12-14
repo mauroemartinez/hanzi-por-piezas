@@ -44,6 +44,12 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 
 ## Ideas
 
+- **Ficha de un carácter sin scroll**: al abrir un carácter (detalle), aprovechar mejor
+  el espacio para que entre en una pantalla, al menos en una laptop chica (1366×768).
+
+- **Tradicional al lado en Lista**: en la lista de caracteres, la forma tradicional va al
+  lado del carácter (no abajo), en el mismo gris de ahora y separada con «|».
+
 - **Juego de a tres**: como Parejas, pero cada grupo une tres fichas (pronunciación,
   carácter y significado) y hay que tocar las tres para formarlo.
 
@@ -82,6 +88,7 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 
 ## Hecho
 
+- Fines de semana libres: un sábado o domingo sin estudiar no corta la racha (ni suma); el calendario los marca con 休 y lleva dibujitos (🔥 ❄️ 💤) y una leyenda corta con los descansos por usar.
 - Desde el navegador del celular, Hoy sugiere instalarla como app (botón «Instalar» en Android, pasos en iPhone) con la guía [docs/instalar.md](docs/instalar.md).
 - Barra de avance que sigue desde donde estaba al pasar de ficha (repaso, aprender y juegos).
 - Ayuda al escribir de memoria: «Ver próximo trazo» (tecla H) muestra un instante el trazo que toca; cuenta como un error en la nota sugerida. El carácter ya no aparece mientras carga.

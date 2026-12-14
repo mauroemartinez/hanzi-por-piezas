@@ -777,8 +777,11 @@ function markStudied() {
 }
 // Racha con días de descanso: cada 3 días estudiados se gana 1 (se juntan hasta 3).
 // Un día sin estudiar gasta uno y la racha sigue (ese día no suma); sin descansos, se
-// corta. Se recalcula siempre desde los días estudiados: no hay nada más que guardar.
+// corta. Sábados y domingos son libres: sin estudiar no cortan ni gastan descanso (tampoco
+// suman); si estudiás, cuentan como cualquier día. Se recalcula siempre desde los días
+// estudiados: no hay nada más que guardar.
 const FREEZE_EVERY = 3;
+const isWeekend = k => { const [y, m, d] = k.split('-').map(Number); const w = new Date(y, m - 1, d, 12).getDay(); return w === 0 || w === 6; };
 const FREEZE_MAX = 3;
 function nextDayKey(k) {
   const [y, m, d] = k.split('-').map(Number);
@@ -787,7 +790,7 @@ function nextDayKey(k) {
 }
 function streakInfo() {
   const days = [...new Set(meta.days.filter(k => /^\d{4}-\d\d-\d\d$/.test(k)))].sort();
-  const out = { run: 0, freezes: 0, used: [], iced: [] };
+  const out = { run: 0, freezes: 0, used: [], iced: [], rest: [] };
   if (!days.length) return out;
   const studied = new Set(days);
   const today = dayKey();
@@ -798,6 +801,8 @@ function streakInfo() {
       if (++earned === FREEZE_EVERY) { earned = 0; out.freezes = Math.min(FREEZE_MAX, out.freezes + 1); }
     } else if (k === today) {
       break;                                      // hoy todavía hay tiempo
+    } else if (isWeekend(k)) {
+      out.rest.push(k);                           // fin de semana libre: no suma ni corta
     } else if (out.freezes > 0) {
       out.freezes--;
       out.used.push(k);
@@ -1819,16 +1824,19 @@ function streakCalendar() {
   const y = base.getFullYear();
   const m = base.getMonth();
   const count = new Date(y, m + 1, 0).getDate();
-  const SAY = { fire: 'estudiaste', ice: 'día de descanso', miss: 'sin estudio' };
-  const tally = { fire: 0, ice: 0 };
+  const rest = new Set(info.rest);
+  const SAY = { fire: 'estudiaste', ice: 'día de descanso usado', rest: 'fin de semana libre', miss: 'sin estudio' };
+  const GLYPH = { fire: ['火', '🔥'], ice: ['冰', '❄️'], rest: ['休', '💤'] };
+  const tally = { fire: 0, ice: 0, rest: 0 };
   const cells = Array.from({ length: (base.getDay() + 6) % 7 }, () => h('li', { class: 'cal-pad', 'aria-hidden': 'true' }));
   for (let d = 1; d <= count; d++) {
     const key = y + '-' + pad2(m + 1) + '-' + pad2(d);
-    const kind = studied.has(key) ? 'fire' : iced.has(key) ? 'ice' : key > todayKey ? 'future' : first && key > first && key < todayKey ? 'miss' : '';
+    const kind = studied.has(key) ? 'fire' : iced.has(key) ? 'ice' : rest.has(key) ? 'rest' : key > todayKey ? 'future' : first && key > first && key < todayKey ? 'miss' : '';
     if (kind in tally) tally[kind]++;
     cells.push(h('li', { class: 'cal-day ' + kind + (key === todayKey ? ' today' : ''), style: '--i:' + d, title: SAY[kind] ? d + ': ' + SAY[kind] : null },
       h('span', { class: 'cal-n', text: d }),
-      h('span', { class: 'cal-g', lang: 'zh-Hans', 'aria-hidden': 'true', text: kind === 'fire' ? '火' : kind === 'ice' ? '冰' : '' }),
+      GLYPH[kind] ? h('span', { class: 'cal-pic', 'aria-hidden': 'true', text: GLYPH[kind][1] }) : null,
+      h('span', { class: 'cal-g', lang: 'zh-Hans', 'aria-hidden': 'true', text: GLYPH[kind] ? GLYPH[kind][0] : '' }),
       SAY[kind] ? h('span', { class: 'sr-only', text: ': ' + SAY[kind] }) : null));
   }
   const move = by => { calOffset = Math.max(0, calOffset + by); box.replaceWith(streakCalendar()); };
@@ -1842,9 +1850,11 @@ function streakCalendar() {
         h('button', { type: 'button', class: 'btn btn-chip', 'aria-label': 'Mes siguiente', text: '›', disabled: !calOffset, onclick: () => move(-1) }))),
     h('ol', { class: 'cal-grid cal-week', 'aria-hidden': 'true' }, ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'].map(text => h('li', { text }))),
     h('ol', { class: 'cal-grid', 'aria-label': 'Días de ' + title }, cells),
-    h('p', { class: 'small' }, h('span', { class: 'cal-key fire', lang: 'zh-Hans', text: '火' }), ' ' + tally.fire + plural(tally.fire, ' día de estudio', ' días de estudio') + ' · ',
-      h('span', { class: 'cal-key ice', lang: 'zh-Hans', text: '冰' }), ' ' + tally.ice + plural(tally.ice, ' descanso usado', ' descansos usados')),
-    h('p', { class: 'muted small', text: 'Racha actual: ' + info.run + plural(info.run, ' día', ' días') + ' · descansos guardados: ' + info.freezes + ' de ' + FREEZE_MAX + '.' }));
+    h('p', { class: 'small cal-legend' },
+      h('span', { title: 'días de estudio' }, h('span', { class: 'cal-key fire', lang: 'zh-Hans', text: '火' }), ' ' + tally.fire + plural(tally.fire, ' estudiado', ' estudiados')),
+      h('span', { title: 'descansos usados' }, h('span', { class: 'cal-key ice', lang: 'zh-Hans', text: '冰' }), ' ' + tally.ice + plural(tally.ice, ' usado', ' usados')),
+      h('span', { title: 'fines de semana libres' }, h('span', { class: 'cal-key rest', lang: 'zh-Hans', text: '休' }), ' ' + tally.rest + plural(tally.rest, ' libre', ' libres')),
+      h('span', { title: 'descansos guardados para usar' }, h('span', { class: 'cal-key shield', lang: 'zh-Hans', text: '护' }), ' ' + info.freezes + '/' + FREEZE_MAX + ' por usar')));
   return box;
 }
 
@@ -3109,7 +3119,8 @@ function viewReglas() {
           [b('Días de descanso 护: '), 'por cada ' + FREEZE_EVERY + ' días seguidos de estudio ganás 1, y podés juntar hasta ' + FREEZE_MAX + '.'],
           'Si un día no estudiás, se gasta un día de descanso solo y la racha sigue. Ese día no suma, pero tampoco la corta.',
           'Si no te quedan días de descanso, la racha vuelve a cero, y también los descansos.',
-          'En Perfil hay un calendario del mes: 火 (fuego) marca los días que estudiaste y 冰 (hielo) los que cubrió un día de descanso.',
+          [b('Fines de semana libres 休: '), 'un sábado o domingo sin estudiar no corta la racha ni gasta descanso (tampoco suma). Si estudiás, cuenta como cualquier día.'],
+          'En Perfil hay un calendario del mes: 火 marca los días que estudiaste, 冰 los que cubrió un día de descanso y 休 los fines de semana libres.',
           'Cuando se usa uno, «Hoy» te avisa.',
         ])),
       card('Tus compañeros',

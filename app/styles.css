@@ -448,12 +448,20 @@ main > .session-foot, main > .grades { position: sticky; bottom: 0; z-index: 5; 
 .cal-g { font-family: var(--font-kai); font-size: 1.35rem; line-height: 1; padding-top: 6px; }
 .cal-day.fire { background: var(--seal); border-color: var(--seal); color: var(--seal-ink); }
 .cal-day.ice { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.cal-day.rest { background: var(--surface-2); border-color: var(--line); color: var(--ink-2); }
+/* el dibujito va atrás del carácter, grande y tenue */
+.cal-pic { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.7rem; opacity: .28; pointer-events: none; }
+.cal-day .cal-g { position: relative; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.cal-legend > span { display: inline-flex; align-items: center; gap: 5px; }
 .cal-day.miss { border-style: dashed; }
 .cal-day.future { opacity: .45; }
 .cal-day.today { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cal-key { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 5px; font-family: var(--font-kai); }
 .cal-key.fire { background: var(--seal); color: var(--seal-ink); }
 .cal-key.ice { background: var(--accent-soft); color: var(--accent); }
+.cal-key.rest { background: var(--surface-2); color: var(--ink-2); }
+.cal-key.shield { background: var(--surface-2); color: var(--accent); border: 1px solid var(--accent); }
 .btn-chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .frases { display: grid; gap: 14px; }
 .frase { gap: 8px; }
