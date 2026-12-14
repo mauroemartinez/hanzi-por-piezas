@@ -99,6 +99,7 @@ acá: puede que ya esté pensado. Para proponer algo nuevo, abrí un issue.
 
 ## Hecho
 
+- Reglas como índice: una sección debajo de la otra, se abre la que tocás, con el título en chino, pinyin y traducción.
 - Fines de semana libres: un sábado o domingo sin estudiar no corta la racha (ni suma); el calendario los marca con 休 y lleva dibujitos (🔥 ❄️ 💤) y una leyenda corta con los descansos por usar.
 - Desde el navegador del celular, Hoy sugiere instalarla como app (botón «Instalar» en Android, pasos en iPhone) con la guía [docs/instalar.md](docs/instalar.md).
 - Barra de avance que sigue desde donde estaba al pasar de ficha (repaso, aprender y juegos).

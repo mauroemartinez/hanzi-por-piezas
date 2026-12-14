@@ -3054,7 +3054,8 @@ function viewAjustes() {
 // ============ vista: Reglas ============
 // Todo lo que hace la app, explicado. Los números salen de las mismas constantes del juego.
 function viewReglas() {
-  const card = (title, ...kids) => h('section', { class: 'card rule' }, h('h2', { text: title }), ...kids);
+  const card = ([zh, py, es, en], ...kids) => h('details', { class: 'card rule', name: 'reglas' },
+    h('summary', {}, zhWord(zh, py, tr(es, en), 'rule-name')), h('div', { class: 'rule-body' }, ...kids));
   const p = text => h('p', { text });
   const list = items => h('ul', { class: 'rule-list' }, items.map(x => h('li', {}, ...(Array.isArray(x) ? x : [x]))));
   const b = text => h('b', { text });
@@ -3064,15 +3065,15 @@ function viewReglas() {
       h('h1', { text: 'Reglas' }),
       p('Cómo funciona todo: el orden de estudio, los repasos, el juego y cómo se guarda tu progreso.'),
       h('a', { href: '#gramatica', text: 'Gramática, pinyin y cambios de tono' })),
-    h('div', { class: 'settings rules' },
-      card('El método',
+    h('div', { class: 'rules' },
+      card(['方法', 'fāngfǎ', 'El método', 'Method'],
         p('Ninguna palabra aparece antes que sus caracteres, y ningún carácter antes que las piezas con las que se escribe. Dentro de cada nivel HSK, lo más frecuente va primero.'),
         list([
           [b('Piezas: '), 'componentes que se repiten en varios caracteres (亻, 氵, 口…). Cada pieza tiene un color, y ese color se ve en el carácter que la usa.'],
           [b('Caracteres y palabras: '), 'llegan en cuanto tenés todo lo necesario para armarlos.'],
           [b('Etapas: '), 'HSK 1 a 7-9, más «Extra» con palabras de listas anteriores. Un carácter puede aparecer antes que su nivel si una palabra temprana lo necesita.'],
         ])),
-      card('Aprender',
+      card(['学习', 'xuéxí', 'Aprender', 'Learning'],
         list([
           'Se aprende de a 5 fichas. Cada ficha nueva se pronuncia sola (las piezas no tienen sonido propio).',
           [b('Siguiente: '), 'la ficha pasa a tus repasos. Cuenta para el límite de nuevos por día (se cambia en Ajustes).'],
@@ -3080,10 +3081,10 @@ function viewReglas() {
           [b('Volver: '), 'regresa a la ficha anterior y deshace lo que elegiste.'],
           'Al terminar el lote, hay un primer repaso de lo nuevo.',
         ])),
-      card('Simplificado y tradicional',
+      card(['简体和繁体', 'jiǎntǐ hé fántǐ', 'Simplificado y tradicional', 'Simplified and traditional'],
         p('En Ajustes, elegí la forma de escritura que querés ver primero. Si una ficha tiene dos formas, vas a ver la otra al lado de la lectura o debajo del hanzi en Lista. Podés buscar por cualquiera de las dos.'),
         p('Los trazos y la práctica siguen la forma elegida. En los caracteres que cambian, las piezas de color y la pista de origen se ven en la forma simplificada. Si faltan los trazos, vas a ver el carácter como texto y vas a repasarlo por reconocimiento. El progreso y los favoritos son los mismos en las dos formas.')),
-      card('Repasar',
+      card(['复习', 'fùxí', 'Repasar', 'Review'],
         p('El repaso espaciado (algoritmo FSRS-4.5) calcula cuándo estás por olvidar cada ficha y te la muestra justo antes. Primero salen las más atrasadas; dentro del mismo día, mezcladas, y nunca pegadas a las piezas con las que se arman.'),
         list([
           [b('Otra vez: '), 'no te acordabas. Vuelve en unos minutos, dentro de la misma sesión, y la ficha suma un fallo.'],
@@ -3094,26 +3095,26 @@ function viewReglas() {
           [b('Volver: '), 'deshace la última nota, también desde el resumen final.'],
           [b('Escribir de memoria: '), 'si lo activás en Ajustes, los caracteres se repasan dibujándolos. Según tus errores, se sugiere una nota. Si te trabás, «Ver próximo trazo» muestra un instante el trazo que sigue (lo escribís igual); cada ayuda cuenta como un error.'],
         ])),
-      card('Gestos y teclas',
+      card(['手势和按键', 'shǒushì hé ànjiàn', 'Gestos y teclas', 'Gestures and keys'],
         list([
           'Deslizá la ficha: en el repaso, a la derecha es Bien y a la izquierda Otra vez; al aprender, derecha es Siguiente e izquierda Ya lo sabía.',
           'Tocá el frente de la ficha para ver la respuesta.',
           [k('Espacio'), ' muestra la respuesta · ', k('1'), ' a ', k('4'), ' califican · ', k('Enter'), ' sigue al aprender · ', k('Z'), ' vuelve · ', k('F'), ' marca favorito · ', k('H'), ' muestra el próximo trazo al escribir'],
           [b('Simple: '), 'el botón de arriba reduce la ficha a lo esencial; tocalo de nuevo para verla completa.'],
         ])),
-      card('XP y niveles',
+      card(['经验和等级', 'jīngyàn hé děngjí', 'XP y niveles', 'XP and levels'],
         list([
           'Cada ficha aprendida da 10 XP, y cada repaso suma 5 XP más (hasta 12 repasos por ficha).',
           'Tu XP sale de tus fichas: no se pierde ni se puede inflar.',
           'Cada nivel pide 60 XP más que el anterior: ' + lv.join(' · ') + '.',
         ])),
-      card('Meta del día',
+      card(['每日目标', 'měirì mùbiāo', 'Meta del día', 'Daily goal'],
         list([
           'Cuenta las fichas que tocaste hoy: aprendidas o repasadas.',
           'La meta es el doble de tus nuevos por día (con 15 nuevos, son 30 fichas).',
           'El día de estudio cambia a las 4 de la mañana: si estudiás a la 1, cuenta para el día anterior.',
         ])),
-      card('Racha y días de descanso',
+      card(['连续学习', 'liánxù xuéxí', 'Racha y días de descanso', 'Streak and rest days'],
         list([
           [b('Racha 火: '), 'días seguidos en los que estudiaste algo. Hoy todavía no la corta: tenés hasta las 4 de la mañana.'],
           [b('Días de descanso 护: '), 'por cada ' + FREEZE_EVERY + ' días seguidos de estudio ganás 1, y podés juntar hasta ' + FREEZE_MAX + '.'],
@@ -3123,7 +3124,7 @@ function viewReglas() {
           'En Perfil hay un calendario del mes: 火 marca los días que estudiaste, 冰 los que cubrió un día de descanso y 休 los fines de semana libres.',
           'Cuando se usa uno, «Hoy» te avisa.',
         ])),
-      card('Tus compañeros',
+      card(['伙伴', 'huǒbàn', 'Tus compañeros', 'Your companions'],
         list([
           [b('Empezás con ' + PETS[0].zh + ' ' + PETS[0].py + ', un dumpling: '), 'crece con lo que estudiás. ' + PETS[0].stages.map(([lv, zh, py, name]) => zh + ' ' + py + ' (' + name.toLowerCase() + ', nivel ' + lv + ')').join(', ') + '.'],
           [b('Cuando llega a su última forma, se suma otro: '), PETS.slice(1).map(p => p.zh + ' ' + p.py + ' (' + p.food + ')').join(', después ') + '. Cada uno tiene sus cinco formas.'],
@@ -3131,32 +3132,32 @@ function viewReglas() {
           [b('Cambia de humor: '), 'tiene sueño si hoy no estudiaste, está contento cuando ya estudiaste y se pone orgulloso cuando cumplís la meta del día.'],
           'Tocalo y te dice una frase en chino, con pinyin y traducción.',
         ])),
-      card('Medallas',
+      card(['奖章', 'jiǎngzhāng', 'Medallas', 'Medals'],
         h('ul', { class: 'medals rule-medals' }, MEDALS.map(m => h('li', { class: 'medal on' },
           h('span', { class: 'medal-h', lang: 'zh-Hans', text: m[0] }),
           h('span', { class: 'medal-py', text: m[4] }),
           h('span', { class: 'medal-t' }, h('b', { text: medalName(m) }), h('br'), medalHow(m))))),
         p('Se ganan solas: dependen de tu progreso. Las de racha, favoritos, meta del día y memoria de hierro siguen lo que tenés hoy; las demás no se pierden.')),
-      card('Juegos',
+      card(['游戏', 'yóuxì', 'Juegos', 'Games'],
         list([
           [b('配对 Parejas: '), 'uní ' + GAME_PAIRS + ' caracteres o palabras con su significado. Al acertar, aparece el pinyin.'],
           [b('拼字 Armar: '), 'ves la lectura y el significado, y elegís las piezas que forman el carácter. Son ' + GAME_ROUNDS + ' por partida.'],
           'Se juega con lo que ya aprendiste. Son práctica libre: no dan XP, no cambian tus repasos y no cuentan para la racha.',
           'Se guarda tu mejor partida de cada juego (menos errores y, si empatan, menos tiempo), solo en este dispositivo.',
         ])),
-      card('Favoritos y repasos especiales',
+      card(['收藏', 'shōucáng', 'Favoritos y repasos especiales', 'Favorites and special reviews'],
         list([
           'La estrella ☆ de cada ficha la marca como favorita.',
           [b('Repasar favoritos: '), 'en «Hoy», repasa solo tus favoritos ya aprendidos, cuando quieras.'],
           [b('Repasar difíciles: '), 'las fichas que más fallaste o que más te cuestan, hasta 30.'],
           'En Lista, el filtro «Favoritos» las muestra todas.',
         ])),
-      card('Buscar',
+      card(['搜索', 'sōusuǒ', 'Buscar', 'Search'],
         list([
           'Por carácter (好), por significado en español o inglés (bueno) o por pinyin.',
           'Pinyin sin tonos (hao) o con el tono en número (hao3, zai4jian4). La v reemplaza a la ü (nv = nǚ).',
         ])),
-      card('Tu progreso',
+      card(['进度', 'jìndù', 'Tu progreso', 'Your progress'],
         list([
           'Se guarda solo en este navegador cada vez que estudiás, y se puede tener la página abierta en varias pestañas.',
           'Para pasarlo a otro dispositivo: Ajustes → Descargar copia, y allá Cargar copia. Se combina con lo que haya: queda lo más nuevo de cada ficha.',

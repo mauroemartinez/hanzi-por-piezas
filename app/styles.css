@@ -414,6 +414,20 @@ main > .session-foot, main > .grades { position: sticky; bottom: 0; z-index: 5; 
 .rules-head { display: flex; flex-direction: column; gap: 6px; }
 .rules-head h1 { font-family: var(--font-display); font-weight: 700; text-transform: uppercase; font-size: 2.4rem; line-height: 1; }
 .rules-head p { color: var(--ink-2); }
+/* Reglas: un índice; cada sección se abre al tocarla */
+.rules { display: flex; flex-direction: column; gap: 10px; max-width: 860px; }
+.rules .card.rule { padding: 0; gap: 0; }
+.rule > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: var(--r); }
+.rule > summary::-webkit-details-marker { display: none; }
+.rule > summary::after { content: "+"; margin-left: auto; font-size: 1.4rem; line-height: 1; color: var(--accent); transition: transform .2s var(--ease-out); }
+.rule[open] > summary::after { transform: rotate(45deg); }
+.rule > summary:hover { background: var(--surface-2); }
+.rule > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.zw.rule-name { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 12px; align-items: baseline; justify-items: start; text-align: left; }
+.zw.rule-name b { grid-row: 1 / 3; align-self: center; font-family: var(--font-kai); font-weight: 400; font-size: 1.6rem; line-height: 1.1; }
+.zw.rule-name .zw-py { color: var(--accent); font-size: .78rem; }
+.zw.rule-name .zw-es { color: var(--ink); font-weight: 600; font-size: 1.02rem; }
+.rule-body { display: flex; flex-direction: column; gap: 12px; padding: 0 18px 18px; }
 .rule-list { display: flex; flex-direction: column; gap: 8px; font-size: .95rem; color: var(--ink-2); }
 .rule-list li { padding-left: 16px; position: relative; }
 .rule-list li::before { content: ""; position: absolute; left: 0; top: .72em; width: 6px; height: 2px; background: var(--seal); }
